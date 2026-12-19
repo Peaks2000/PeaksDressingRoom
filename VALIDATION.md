@@ -1,3 +1,12 @@
+# Local verification of 0.2.0-beta.3
+
+Tested addon SHA-256 is `1e14855e9bcb819d8e4a27df4b671d13a3c5bb9bf29ea217e558c29a6ab74f6e`.
+
+* Fabric Loader 0.20.1 refused beta 2 on Minecraft 26.4.1 with the released VFPP 6.10.4-modrinth.1 JAR. Its version sorts below 6.10.4. The new metadata test reproduced that failure before the fix. Beta 3 accepts 6.10.4-modrinth.1 while retaining the Peaks requirement and the existing upper bound.
+* All 15 tests passed in clean builds against regular and Modrinth editions of 6.10.4, 6.10.5-beta.1 and 6.10.5-beta.2. Each build produced the same addon JAR. The beta 2 and beta 3 runtime classes are byte-for-byte identical. Both fork preservation audits passed before and after.
+* Disposable Minecraft clients with both editions of 6.10.4 and 6.10.5-beta.2 launched, opened the editor, imported a single-skin ZIP and a multi-skin MCPACK, saved and reloaded the selected look and preserved its custom geometry in Bedrock login data.
+* With Modrinth 6.10.4-modrinth.1, a direct join to a local Bedrock Dedicated Server 1.26.70.3 registered the saved 6,654-polygon model, loaded terrain and allowed movement. No live account, LAN, proxy, Realms or second player was tested again for this metadata change.
+
 # Local verification of 0.2.0-beta.2
 
 Tested addon SHA-256 is `a6d4a7ed03939ca9c394b25eb7f1f2f7e193056fe0c5b1ae25d3a292666a687c`.
