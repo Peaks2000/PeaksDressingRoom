@@ -1,0 +1,22 @@
+# Local builds and dependencies
+.gradle/
+build/
+libs/
+*.jar
+*.class
+
+# Local game data and skin packs
+run/
+config/
+logs/
+crash-reports/
+*.mcpack
+*.zip
+
+# Editor and machine settings
+.idea/
+.vscode/
+*.iml
+.DS_Store
+.env
+local.properties

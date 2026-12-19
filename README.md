@@ -1,0 +1,57 @@
+# Peaks Dressing Room 0.2.0 beta 2
+
+A client-only Fabric addon for Minecraft Java 26.4.1 and ViaFabricPlusPeaks. Tested with Peaks 6.10.4 and 6.10.5-beta.1, Fabric Loader 0.20.1 and Java 25. It uses the existing Peaks Bedrock connection. No server mod is required.
+
+[Download beta 2](https://github.com/Peaks2000/PeaksDressingRoom/releases/tag/0.2.0-beta.2) · [ViaFabricPlusPeaks 6.10.4](https://github.com/Peaks2000/ViaFabricPlusPeaks/releases/tag/6.10.4) · [Test results](VALIDATION.md) · [Pull requests](https://github.com/Peaks2000/PeaksDressingRoom/pulls)
+
+## Use a character
+
+1. Replace any older Peaks Dressing Room JAR with the new one. Keep ViaFabricPlusPeaks beside it in the instance's `mods` folder. Restart Minecraft.
+2. Open ViaFabricPlus settings, choose Bedrock, then Dressing Room. You can also search the settings for Dressing Room.
+3. Select a numbered slot. Click **Import** to open Downloads, or drag a skin file onto the editor. Choose a character if your pack contains several. **Base skin** cycles the built-in characters.
+4. Click **Turn** to switch to **Paint**. Pick a swatch or enter a six-digit RGB colour. Drag over the model to paint. Right-click to sample a colour. Click **Paint** to switch to **Replace**, then click a pixel to replace that colour throughout its texture. **Undo** reverses the last stroke or replacement. Click **Replace** to return to rotation. The arrow and zoom buttons work in all modes.
+5. Rename your look and click **Save & wear**. Reconnect directly to Bedrock to use it. The star marks the slot used on the next join. **Save** updates only that slot and **Copy** saves into the next empty slot. **Java skin** restores normal Peaks skin selection for the next login.
+
+## Local packs and files
+
+You can import a skin pack while signed out and offline. Choose **Import** and select a file. Use the mouse wheel or page arrows to see more files. **Home**, **Game folder** and **Up** let you browse other directories. **Cancel** returns to your current edits.
+
+* Use a .mcpack or .zip containing skins.json and the referenced PNG textures. A custom model needs a supported geometry.json next to skins.json. Pack contents stay inside the archive. The addon reads the selected texture and model. Encrypted content and extra pack scripts or controllers are unsupported.
+* Use a square 64, 128 or 256 px PNG for a classic skin. Pick Slim or Wide in the editor.
+* Use a Dressing Room look-1.json through look-5.json file to import a local backup. This reads the individual look without changing the source file.
+* Imported looks open for editing. Choose **Save** or **Save & wear** to keep the result. A saved look works without the original pack.
+
+## Bring over your Bedrock account's characters
+
+Sign into the same Bedrock account in Peaks and in Bedrock Edition on a second device. The five numbered slots in this addon are local. Edits stay on this computer.
+
+* **Account** reads the active outfit from Minecraft's Persona service. It matches piece IDs to a previously imported look or saved slot. If the Bedrock Worlds addon installed the default cast definitions, a matching unmodified default can also load as its Minecraft base skin. The service may return no active outfit. This lookup cannot download all your cloud slots or assemble missing Marketplace items.
+* **Import → Bedrock** uses character data sent by Bedrock itself. Equip one of your saved characters on the other device and host a LAN world. Join through Peaks' dedicated Bedrock LAN screen using the local guest route. The host must report the linked account's player UUID and send the complete skin. Change outfits on the host while connected, or reconnect with each one equipped. Return to Dressing Room in the same Java session and choose **Import → Bedrock** to see the last five matching looks. Save each one in its own slot before quitting. A count of zero means no linked character has arrived in this session. Local files are still available.
+* Peaks selects the visible geometry, including 4D meshes under standard humanoid names. Animations run in **Turn** mode and pause for painting and sampling. Painting edits texture pixels. It does not change ownership or equip new Marketplace clothing. Supported animated layers play through Peaks in-game. Creator geometry fixes the arm shape. The cape toggle requires a supplied cape.
+* Servers and peers can restrict custom skins. This addon sends edited appearances as untrusted. Java multiplayer and the Bedrock account's cloud data are unchanged.
+
+## ViaProxyPeaks
+
+With the matching 6.10.5-beta.1 client and proxy, Peaks can forward remote appearances to the Java client. **Import → Bedrock** can also pick up a forwarded look if the remote player UUID matches the linked Bedrock account. The proxy sends render data only. These looks lack the piece IDs needed by **Account**. Forwarding must be enabled on the proxy.
+
+The proxy keeps your local Java skin. **Save & wear** takes effect on direct Bedrock connections. On 6.10.4 use direct LAN for linked character transfers.
+
+## Storage and recovery
+
+Existing 0.1.0 and 0.2.0 beta 1 wardrobe files use the same format. If you are moving to a new instance, copy the entire `config/peaks-dressing-room` directory with the game closed.
+
+Local files live under `config/peaks-dressing-room/<account-key>/` in your instance. Signed-out play uses a separate offline wardrobe. The addon uses Peaks' sign-in and stores no sign-in tokens. To back up the wardrobe, copy that folder while Minecraft is closed. An unreadable active file falls back to normal Peaks behaviour. Keep a backup before replacing an unreadable slot.
+
+## Build
+
+Use JDK 25 and Gradle 9.9.2. Download the regular `ViaFabricPlusPeaks-6.10.4.jar` from the linked release and run the following from the repository root.
+
+```sh
+gradle clean build -PpeaksJar="/path/to/ViaFabricPlusPeaks-6.10.4.jar"
+```
+
+The dependency JAR is a local build input. The standalone addon is written to `build/libs/`. See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE) for provenance and terms.
+
+## Contributing
+
+Open a pull request against `main` with a short description and your test results. Keep game files, account data and local skin packs out of commits.

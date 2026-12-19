@@ -1,0 +1,26 @@
+plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
+group = 'dev.peaks'
+version = '0.2.0-beta.2'
+
+repositories { mavenCentral() }
+def peaks = file(findProperty('peaksJar') ?: 'libs/ViaFabricPlusPeaks-6.10.4.jar')
+def unpack = tasks.register('unpackPeaks', Sync) {
+    from zipTree(peaks)
+    include 'META-INF/jars/*.jar'
+    into layout.buildDirectory.dir('peaks')
+}
+def api = fileTree(layout.buildDirectory.dir('peaks')) { include '**/*.jar' }.builtBy(unpack)
+dependencies {
+    minecraft 'com.mojang:minecraft:26.4.1'
+    implementation 'net.fabricmc:fabric-loader:0.20.1'
+    compileOnly files(peaks)
+    compileOnly api
+    runtimeOnly files(peaks)
+    testImplementation api
+    testImplementation files(peaks)
+    testImplementation 'junit:junit:4.13.2'
+}
+java { toolchain.languageVersion = JavaLanguageVersion.of(25) }
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8'; options.release = 25 }
+test { useJUnit(); testLogging { events 'passed','failed' } }
+jar { from 'LICENSE', 'NOTICE.md' }

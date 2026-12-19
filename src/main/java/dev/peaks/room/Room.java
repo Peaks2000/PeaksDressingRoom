@@ -1,0 +1,115 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+package dev.peaks.room;
+
+import com.viaversion.viafabricplus.settings.impl.BedrockSettings;
+import com.viaversion.viafabricplus.settings.type.ButtonSetting;
+import com.viaversion.viafabricplus.util.bedrock.*;
+import com.viaversion.viaversion.api.connection.UserConnection;
+import java.util.*;
+import net.fabricmc.api.ClientModInitializer;
+import net.minecraft.client.Minecraft;
+import net.minecraft.network.chat.Component;
+import net.raphimc.viabedrock.protocol.model.SkinData;
+
+public final class Room implements ClientModInitializer {
+    private record Equipped(UserConnection connection, UUID uuid, BedrockSkinAppearance appearance) {}
+    private static volatile Equipped equipped;
+    private static final LinkedHashMap<UUID, Look> recent = new LinkedHashMap<>();
+    private static String recentOwner;
+    private static volatile UserConnection active;
+
+    @Override
+    public void onInitializeClient() {
+        new ButtonSetting(BedrockSettings.INSTANCE, Component.literal("Dressing Room"), () -> {
+            var gui = Minecraft.getInstance().gui;
+            gui.setScreen(new DressingScreen(gui.screen()));
+        });
+    }
+
+    public static void begin(UserConnection c) {
+        if (active != c) {
+            active = c;
+            equipped = null;
+        }
+    }
+    public static void end(UserConnection c) {
+        if (active == c) {
+            active = null;
+            equipped = null;
+        }
+    }
+
+    public static boolean login(UserConnection c, Map<String, Object> claims) {
+        if (c == null || c != active)
+            return false;
+        try {
+            var account = Account.current();
+            var wardrobe = Account.wardrobe(Account.owner(account));
+            int slot = wardrobe.active();
+            if (slot < 0)
+                return false;
+            var look = wardrobe.read(slot);
+            if (look == null || c != active || Account.current() != account)
+                return false;
+            var uuid = c.getProtocolInfo().getUuid();
+            if (uuid == null)
+                return false;
+            var selection = new Equipped(c, uuid, look.appearance());
+            var updated = look.claims(selection.appearance);
+            equipped = selection;
+            BedrockSkinBridge.installAppearance(c, uuid, selection.appearance);
+            claims.putAll(updated);
+            return true;
+        } catch (Exception e) {
+            equipped = null;
+            System.getLogger("PeaksRoom")
+                    .log(System.Logger.Level.WARNING, "Could not equip the saved look. Using Peaks defaults.");
+            return false;
+        }
+    }
+    public static boolean selected(UserConnection c, UUID id) {
+        var s = equipped;
+        return s != null && s.connection == c && s.uuid.equals(id);
+    }
+    public static boolean ignoreEcho(UserConnection c, UUID id, BedrockSkinAppearance skin) {
+        var s = equipped;
+        return s != null && s.connection == c && s.uuid.equals(id) && s.appearance != skin;
+    }
+
+    // Direct LAN carries the piece and tint data. Proxy forwarding only carries renderable fields.
+    public static void observe(UserConnection c, UUID uuid, SkinData data) {
+        if (c == null || c != active || uuid == null || uuid.equals(c.getProtocolInfo().getUuid()) || data == null)
+            return;
+        remember(uuid, () -> Look.fromBedrock(data));
+    }
+
+    public static void observeProxy(UUID uuid, BedrockSkinAppearance appearance) {
+        remember(uuid, () -> Look.fromProxy(appearance));
+    }
+
+    private static void remember(UUID uuid, java.util.function.Supplier<Look> decode) {
+        try {
+            var account = Account.current();
+            if (uuid == null || !Account.ownId(account, uuid)) return;
+            var key = Account.owner(account);
+            var look = decode.get();
+            // Different proxy looks can have identical or empty piece IDs.
+            var fingerprint = look.fingerprint();
+            Minecraft.getInstance().execute(() -> {
+                if (Account.current() != account || !key.equals(Account.owner(account))) return;
+                if (!key.equals(recentOwner)) {
+                    recent.clear();
+                    recentOwner = key;
+                }
+                recent.putFirst(fingerprint, look);
+                while (recent.size() > Wardrobe.SLOTS) recent.pollLastEntry();
+            });
+        } catch (RuntimeException ignored) {
+            // A partial appearance must not interrupt Peaks' normal fallback or packet processing.
+        }
+    }
+
+    static List<Look> imports(String owner) {
+        return owner.equals(recentOwner) ? List.copyOf(recent.values()) : List.of();
+    }
+}
