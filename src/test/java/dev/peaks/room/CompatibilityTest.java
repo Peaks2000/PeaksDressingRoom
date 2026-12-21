@@ -29,11 +29,11 @@ public class CompatibilityTest {
                     ranges.add(VersionPredicate.parse(range.getAsString()));
                 }
                 for (String version : List.of("6.10.4", "6.10.4-modrinth.1", "6.10.5-beta.2",
-                        "6.10.5-beta.2-modrinth.1", "6.12.1", "6.12.1-modrinth.1")) {
+                        "6.10.5-beta.2-modrinth.1", "6.11.3", "6.11.3-modrinth.1", "6.12.1", "6.12.1-modrinth.1")) {
                     var parsed = Version.parse(version);
                     assertTrue(version, ranges.stream().anyMatch(range -> range.test(parsed)));
                 }
-                for (String version : List.of("6.10.3", "6.10.4-beta.1", "6.11.0", "6.12.0", "6.12.1-beta.1", "6.13.0")) {
+                for (String version : List.of("6.10.3", "6.10.4-beta.1", "6.11.0", "6.11.2", "6.12.0", "6.12.1-beta.1", "6.13.0")) {
                     var parsed = Version.parse(version);
                     assertFalse(version, ranges.stream().anyMatch(range -> range.test(parsed)));
                 }

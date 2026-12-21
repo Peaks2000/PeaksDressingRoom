@@ -1,3 +1,11 @@
+# Local verification of 0.2.1
+
+Tested addon SHA-256 is `adc1442c2adf29d359c7c6b037d296f5d956de38d12a8164f526edbeefd575a6`.
+
+* Fabric Loader 0.20.1 rejected 0.2.0 with ViaFabricPlusPeaks 6.11.3 because the dependency ranges excluded that version. The manifest now accepts the regular and Modrinth builds of 6.11.3.
+* All 15 tests passed against both editions of 6.11.3 and 6.12.1. The four builds produced identical addon JARs.
+* A silent 26.4.1 client opened Dressing Room from Bedrock settings on all four builds. The same clients passed the synthetic first-person hand checks, including animated UVs and the vanilla fallback.
+
 # Local verification of 0.2.0
 
 Tested addon SHA-256 is `0be62505bf4d166b4f45e817891ec2c0cbadce4f9db0adb4f7b4f65d817e7bee`.

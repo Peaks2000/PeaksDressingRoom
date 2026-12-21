@@ -1,12 +1,12 @@
-# Peaks Dressing Room 0.2.0
+# Peaks Dressing Room 0.2.1
 
-A client-only Fabric addon for Minecraft Java 26.4.1 and ViaFabricPlusPeaks. One addon JAR works with both the regular and Modrinth editions of Peaks. Tested with Peaks 6.12.1, Fabric Loader 0.20.1 and Java 25. It uses the existing Peaks Bedrock connection. No server mod is required.
+A client-only Fabric addon for Minecraft Java 26.4.1 and ViaFabricPlusPeaks. One addon JAR works with both the regular and Modrinth editions of Peaks. Tested with Peaks 6.11.3 and 6.12.1, Fabric Loader 0.20.1 and Java 25. It uses the existing Peaks Bedrock connection. No server mod is required.
 
-[Download 0.2.0](https://github.com/Peaks2000/PeaksDressingRoom/releases/tag/0.2.0) · [ViaFabricPlusPeaks 6.12.1](https://github.com/Peaks2000/ViaFabricPlusPeaks/releases/tag/6.12.1) · [Test results](VALIDATION.md) · [Pull requests](https://github.com/Peaks2000/PeaksDressingRoom/pulls)
+[GitHub releases](https://github.com/Peaks2000/PeaksDressingRoom/releases) · [ViaFabricPlusPeaks 6.12.1](https://github.com/Peaks2000/ViaFabricPlusPeaks/releases/tag/6.12.1) · [Test results](VALIDATION.md) · [Pull requests](https://github.com/Peaks2000/PeaksDressingRoom/pulls)
 
 ## Use a character
 
-1. Replace any older Peaks Dressing Room JAR with the new one. Keep one edition of ViaFabricPlusPeaks beside it in the instance's `mods` folder. Both `6.12.1` and `6.12.1-modrinth.1` are supported. The previously supported 6.10.4 and 6.10.5 builds also work. Restart Minecraft.
+1. Replace any older Peaks Dressing Room JAR with the new one. Keep one edition of ViaFabricPlusPeaks beside it in the instance's `mods` folder. Both editions of 6.11.3 and 6.12.1 are supported. The previously supported 6.10.4 and 6.10.5 builds also work. Restart Minecraft.
 2. Open ViaFabricPlus settings, choose Bedrock, then Dressing Room. You can also search the settings for Dressing Room.
 3. Select a numbered slot. Click **Import** to open Downloads, or drag a skin file onto the editor. Choose a character if your pack contains several. **Base skin** cycles the built-in characters.
 4. Click **Turn** to switch to **Paint**. Pick a swatch or enter a six-digit RGB colour. Drag over the model to paint. Right-click to sample a colour. Click **Paint** to switch to **Replace**, then click a pixel to replace that colour throughout its texture. **Undo** reverses the last stroke or replacement. Click **Replace** to return to rotation. The arrow and zoom buttons work in all modes.
