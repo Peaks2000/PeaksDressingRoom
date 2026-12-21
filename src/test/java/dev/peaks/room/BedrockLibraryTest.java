@@ -67,4 +67,24 @@ public class BedrockLibraryTest {
         assertEquals("Cape", Preview.region("", "Cape texture"));
         assertEquals("Custom geometry", Preview.region("/fan/cube_0", "Animated body"));
     }
+
+    @Test
+    public void storeEntriesGiveOwnedPartsTheirNameCategoryAndPreview() {
+        var owned = object("""
+                {"Id":"%s","ContentType":"PersonaDurable"}
+                """.formatted(SKIN_ID));
+        var store = object("""
+                {"Id":"%s","ContentType":"PersonaDurable","Title":{"neutral":"Founder's Cape"},
+                 "DisplayProperties":{"pieceType":"persona_capes","packIdentity":[{"uuid":"%s"}]},
+                 "Images":[{"Type":"Thumbnail","Url":"https://xforgeassets002.xboxlive.com/a.png"}],
+                 "ItemReferences":[{"Id":"%s"}]}
+                """.formatted(PRODUCT_ID, WORLD_ID, SKIN_ID));
+        assertTrue(BedrockLibrary.needsStoreSearch(List.of(owned), List.of()));
+        assertFalse(BedrockLibrary.needsStoreSearch(List.of(owned), List.of(store)));
+        var item = BedrockLibrary.resolve(List.of(owned), List.of(store), "en_us").getFirst();
+        assertEquals("Founder's Cape", item.title());
+        assertEquals(BedrockLibrary.Category.CAPES, item.category());
+        assertEquals("https://xforgeassets002.xboxlive.com/a.png", item.preview());
+        assertTrue(item.ids().contains(WORLD_ID));
+    }
 }

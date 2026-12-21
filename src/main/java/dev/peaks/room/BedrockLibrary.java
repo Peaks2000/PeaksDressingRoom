@@ -11,11 +11,13 @@ import java.time.Duration;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.LinkedHashMap;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Set;
+import java.util.TreeMap;
 import net.raphimc.minecraftauth.playfab.data.PlayFabConstants;
 
 final class BedrockLibrary {
@@ -23,10 +25,50 @@ final class BedrockLibrary {
             "https://entitlements.mktpl.minecraft-services.net/api/v1.0/player/inventory?includeReceipt=false");
     private static final URI CATALOG = URI.create(
             "https://" + PlayFabConstants.BEDROCK_PLAY_FAB_TITLE_ID + ".playfabapi.com/Catalog/GetItems");
+    private static final URI SEARCH = URI.create(
+            "https://" + PlayFabConstants.BEDROCK_PLAY_FAB_TITLE_ID + ".playfabapi.com/Catalog/Search");
+
+    /** The groups Bedrock's character creator uses, in its order. */
+    enum Category {
+        SKIN("Skin", "persona_skin", "persona_body", "persona_arms", "persona_legs"),
+        HAIR("Hair", "persona_hair"),
+        EYES("Eyes", "persona_eyes"),
+        MOUTH("Mouth", "persona_mouth"),
+        FACIAL_HAIR("Facial hair", "persona_facial_hair"),
+        HEAD("Head", "persona_head"),
+        FACE("Face", "persona_face_accessory"),
+        TOPS("Tops", "persona_top", "persona_dress"),
+        OUTERWEAR("Outerwear", "persona_outerwear"),
+        BOTTOMS("Bottoms", "persona_bottom", "persona_high_pants"),
+        GLOVES("Gloves", "persona_hand"),
+        FOOTWEAR("Footwear", "persona_feet"),
+        BACK("Back", "persona_back"),
+        CAPES("Capes", "persona_capes"),
+        EMOTES("Emotes", "persona_emote"),
+        OTHER("Other");
+
+        final String label;
+        private final List<String> types;
+
+        Category(String label, String... types) {
+            this.label = label;
+            this.types = List.of(types);
+        }
+
+        static Category of(String pieceType, String kind) {
+            for (var category : values())
+                if (category.types.contains(pieceType.toLowerCase(Locale.ROOT))) return category;
+            return switch (kind) {
+                case "Cape" -> CAPES;
+                case "Emote" -> EMOTES;
+                default -> OTHER;
+            };
+        }
+    }
 
     record Snapshot(JsonArray active, String appearanceStatus, List<Item> items, String inventoryStatus) {}
 
-    record Item(String title, String kind, Set<String> ids) {
+    record Item(String title, String kind, Category category, String preview, Set<String> ids) {
         boolean matches(Look look) {
             if (ids.contains(Account.appearanceId(look.skin().skinId()))) return true;
             return look.skin().personaPieces().stream().anyMatch(piece ->
@@ -86,7 +128,23 @@ final class BedrockLibrary {
                     } catch (Exception exception) {
                         inventoryStatus = "Some cosmetic names could not be loaded. Try Sync Library again.";
                     }
-                    items = resolve(owned, parents, locale);
+                    var products = new ArrayList<>(parents);
+                    // Character parts are often owned by an id that only its store entry names.
+                    if (needsStoreSearch(owned, products)) {
+                        try {
+                            products.addAll(storeEntries(client, entity, new LinkedHashSet<>(ids)));
+                        } catch (InterruptedException exception) {
+                            throw exception;
+                        } catch (Exception exception) {
+                            inventoryStatus = "Some cosmetic names could not be loaded. Try Sync again.";
+                            LOG.log(System.Logger.Level.WARNING, "Character store search failed: {0}", exception.getMessage());
+                        }
+                    }
+                    items = resolve(owned, products, locale);
+                    var counts = new TreeMap<Category, Integer>();
+                    items.forEach(item -> counts.merge(item.category(), 1, Integer::sum));
+                    LOG.log(System.Logger.Level.INFO, "Bedrock inventory: {0} owned ids, {1} catalog items, {2} shown {3}",
+                            ids.size(), owned.size(), items.size(), counts);
                 }
                 if (items.isEmpty() && inventoryStatus.isEmpty()) inventoryStatus = "This account returned no owned cosmetic items.";
             } catch (InterruptedException exception) {
@@ -98,6 +156,63 @@ final class BedrockLibrary {
             }
         }
         return new Snapshot(active, activeStatus, items, inventoryStatus);
+    }
+
+    private static final System.Logger LOG = System.getLogger("PeaksRoom");
+
+    static boolean needsStoreSearch(List<JsonObject> owned, List<JsonObject> products) {
+        var listed = new HashSet<String>();
+        for (var list : List.of(owned, products))
+            for (var product : list) {
+                if (pieceType(product).isEmpty()) continue;
+                listed.add(Account.text(product, "Id"));
+                for (var reference : Account.array(product, "ItemReferences"))
+                    if (reference instanceof JsonObject value) listed.add(Account.text(value, "Id"));
+            }
+        return owned.stream().anyMatch(item -> "Character item".equals(kind(item)) && !listed.contains(Account.text(item, "Id")));
+    }
+
+    /** Pages through the character creator store and keeps the entries for owned items. */
+    private static List<JsonObject> storeEntries(HttpClient client, String entity, Set<String> owned) throws Exception {
+        var found = new ArrayList<JsonObject>();
+        var missing = new HashSet<>(owned);
+        String continuation = null;
+        for (int page = 0; page < 200 && !missing.isEmpty(); page++) {
+            var payload = new JsonObject();
+            payload.addProperty("Filter", "contentType eq 'PersonaDurable'");
+            payload.addProperty("Count", 50);
+            if (continuation != null) payload.addProperty("ContinuationToken", continuation);
+            var response = Account.request(client, Account.requestTo(SEARCH).header("X-EntityToken", entity)
+                    .header("Content-Type", "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(payload.toString())).build(), "Bedrock store");
+            var data = Account.object(response, "data");
+            for (var entry : Account.array(data, "Items")) {
+                if (!(entry instanceof JsonObject product)) continue;
+                boolean mine = missing.remove(Account.text(product, "Id"));
+                for (var reference : Account.array(product, "ItemReferences"))
+                    if (reference instanceof JsonObject value) mine |= missing.remove(Account.text(value, "Id"));
+                if (mine) found.add(product);
+            }
+            continuation = Account.text(data, "ContinuationToken");
+            if (continuation.isEmpty()) break;
+        }
+        return found;
+    }
+
+    private static String pieceType(JsonObject item) {
+        return Account.text(Account.object(item, "DisplayProperties"), "pieceType");
+    }
+
+    private static String preview(JsonObject item) {
+        String fallback = "";
+        for (var element : Account.array(item, "Images")) {
+            if (!(element instanceof JsonObject image)) continue;
+            var url = Account.text(image, "Url");
+            if ("Thumbnail".equalsIgnoreCase(Account.text(image, "Type"))
+                    || "Thumbnail".equalsIgnoreCase(Account.text(image, "Tag"))) return url;
+            if (fallback.isEmpty()) fallback = url;
+        }
+        return fallback;
     }
 
     static List<String> entitlementIds(JsonObject response) throws Account.Missing {
@@ -137,7 +252,12 @@ final class BedrockLibrary {
 
     static List<Item> resolve(List<JsonObject> owned, List<JsonObject> parents, String locale) {
         var products = new HashMap<String, JsonObject>();
-        for (var item : parents) products.put(Account.text(item, "Id"), item);
+        var byContent = new HashMap<String, JsonObject>();
+        for (var item : parents) {
+            products.put(Account.text(item, "Id"), item);
+            for (var reference : Account.array(item, "ItemReferences"))
+                if (reference instanceof JsonObject value) byContent.putIfAbsent(Account.text(value, "Id"), item);
+        }
         var resolved = new LinkedHashMap<String, Item>();
         for (var item : owned) {
             var parent = item;
@@ -147,13 +267,15 @@ final class BedrockLibrary {
             for (var tag : Account.array(item, "Tags")) {
                 if (!(tag instanceof JsonPrimitive value) || !value.isString()) continue;
                 var product = products.get(value.getAsString());
-                if (product != null && Account.array(product, "ItemReferences").asList().stream().anyMatch(
-                        reference -> reference instanceof JsonObject itemRef && id.equals(Account.text(itemRef, "Id")))) {
+                if (product != null && references(product, id)) {
                     parent = product;
-                    if (kind == null) kind = kind(product);
                     break;
                 }
             }
+            // Only character store entries are matched without a tag, so bundles cannot rename items.
+            if (parent == item && byContent.containsKey(id) && !pieceType(byContent.get(id)).isEmpty())
+                parent = byContent.get(id);
+            if (kind == null) kind = kind(parent);
             if (kind == null) continue;
             var name = title(parent, locale);
             if (name.isBlank()) name = title(item, locale);
@@ -161,17 +283,31 @@ final class BedrockLibrary {
             var ids = new LinkedHashSet<String>();
             addAliases(item, ids);
             addAliases(parent, ids);
+            var type = pieceType(parent).isEmpty() ? pieceType(item) : pieceType(parent);
+            var picture = preview(parent).isEmpty() ? preview(item) : preview(parent);
             var key = Account.text(parent, "Id");
             var previous = resolved.get(key);
             if (previous != null) ids.addAll(previous.ids());
-            resolved.put(key, new Item(name, kind, Set.copyOf(ids)));
+            resolved.put(key, new Item(name, kind, Category.of(type, kind), picture, Set.copyOf(ids)));
         }
         return resolved.values().stream().sorted(Comparator.comparing(Item::title, String.CASE_INSENSITIVE_ORDER)).toList();
+    }
+
+    private static boolean references(JsonObject product, String id) {
+        return Account.array(product, "ItemReferences").asList().stream().anyMatch(
+                reference -> reference instanceof JsonObject value && id.equals(Account.text(value, "Id")));
     }
 
     private static void addAliases(JsonObject item, Set<String> ids) {
         var id = Account.appearanceId(Account.text(item, "Id"));
         if (!id.isBlank()) ids.add(id);
+        // The piece id a worn outfit carries.
+        for (var pack : Account.array(Account.object(item, "DisplayProperties"), "packIdentity")) {
+            if (pack instanceof JsonObject value) {
+                var piece = Account.appearanceId(Account.text(value, "uuid"));
+                if (!piece.isBlank()) ids.add(piece);
+            }
+        }
         for (var alias : Account.array(item, "AlternateIds")) {
             if (alias instanceof JsonObject value && "FriendlyId".equalsIgnoreCase(Account.text(value, "Type"))) {
                 var friendly = Account.appearanceId(Account.text(value, "Value"));
@@ -194,7 +330,7 @@ final class BedrockLibrary {
         return switch (type.toLowerCase(Locale.ROOT).replaceAll("[_ -]", "")) {
             case "skinpack" -> "Skin pack";
             case "skin" -> "Skin";
-            case "persona", "personapiece", "charactercreator", "charactercreatoritem" -> "Character item";
+            case "persona", "personadurable", "personapiece", "charactercreator", "charactercreatoritem" -> "Character item";
             case "cape" -> "Cape";
             case "emote" -> "Emote";
             default -> null;

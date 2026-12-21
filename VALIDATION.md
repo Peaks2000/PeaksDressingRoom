@@ -1,3 +1,11 @@
+# Local verification of 0.4.0
+
+Tested addon SHA-256 is `92dfda4aa5c556b56248d2bb33498b8b8cc04cbc0947d8bf1398ca2059ab99f6`.
+
+* All 23 tests passed against the regular and Modrinth editions of ViaFabricPlusPeaks 6.11.3, 6.12.1 and 6.12.4.
+* A signed-out 26.4.1 test client showed the creator with sample entries and real store preview pictures, and saved them to disk. ViaFabricPlus's clear cache action emptied the saved previews.
+* Syncing a real account, including names and categories for its owned items, was not tested.
+
 # Local verification of 0.3.0
 
 Tested addon SHA-256 is `fa1c6a32396f9fd6a80ca55d0ccd424dd028b52f9e94b90ab50c7b6259fec2f9`.

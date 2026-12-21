@@ -1,11 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.peaks.room;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiPipeline;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.gui.components.Button;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
@@ -13,81 +17,58 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 
 final class LibraryScreen extends Screen {
-    private record Sync(BedrockLibrary.Snapshot snapshot, List<Look> local, String starter) {}
 
     private final DressingScreen editor;
     private final Account.Link account;
     private Sync synced;
-    private boolean loading, started, owned;
-    private int page, perPage, left, span, top;
-    private String search = "";
-    private String failure = "";
     private BedrockLibrary.Item selected;
+    private BedrockLibrary.Category category = BedrockLibrary.Category.SKIN;
+    private String search = "", failure = "";
+    private boolean started, loading;
+    private int side, gridX, gridY, columns, cell, rows, page, hoverX, hoverY;
+
+    private record Sync(BedrockLibrary.Snapshot snapshot, List<Look> local, String starter) {}
 
     LibraryScreen(DressingScreen editor, Account.Link account) {
-        super(Component.literal("Bedrock Library"));
+        super(Component.literal("Character Creator"));
         this.editor = editor;
         this.account = account;
     }
 
     @Override
     protected void init() {
-        span = Math.min(width - 20, 480);
-        left = (width - span) / 2;
-        perPage = Math.clamp((height - 146) / 22, 1, 10);
-        top = Math.max(5, (height - 133 - perPage * 22) / 2);
-        int half = span / 2;
-        button(left, top + 31, half - 2, "Current Bedrock look", "Look currently equipped on your Bedrock account.",
-                () -> selectTab(false)).active = owned;
-        button(left + half, top + 31, span - half, "Owned cosmetics", "Cosmetics returned by your Bedrock inventory.",
-                () -> selectTab(true)).active = !owned;
-        int footer = top + 104 + perPage * 22;
-        button(left, footer, 84, loading ? "Syncing…" : "Sync Library", "Refresh the active outfit and owned inventory.",
-                this::sync).active = !loading;
-        button(left + span - 72, footer, 72, "To editor", "Keep editing the current slot.", this::onClose);
+        side = Math.clamp(width / 4, 78, 110);
+        gridX = side + 10;
+        gridY = 44;
+        int gridWidth = width - gridX - 6;
+        columns = Math.max(1, gridWidth / 58);
+        cell = gridWidth / columns;
+        rows = Math.max(1, (height - gridY - 46) / (cell + 10));
+        button(6, 4, 44, "‹ Back", "Back to the editor.", this::onClose);
+        button(width - 76, 4, 70, loading ? "Syncing…" : "Sync", "Read your Bedrock account again.", this::sync)
+                .active = !loading;
         if (!started) {
             started = true;
             sync();
             return;
         }
-        if (owned) initInventory(footer);
-        else initCurrentLook();
-    }
 
-    private void selectTab(boolean inventory) {
-        owned = inventory;
-        selected = null;
-        page = 0;
-        rebuildWidgets();
-    }
-
-    private void initCurrentLook() {
-        var match = currentLook();
-        if (match != null) {
-            button(left, top + 80, span, "Edit " + match.name(), "Load the matching outfit into the current local slot.",
-                    () -> edit(match, "Bedrock active outfit"));
-        } else if (synced != null && synced.starter() != null) {
-            button(left, top + 80, span, "Edit " + synced.starter(), "Load the matching Minecraft base appearance.",
-                    () -> {
-                        minecraft.gui.setScreen(editor);
-                        editor.importBase(synced.starter());
-                    });
-        } else {
-            button(left, top + 80, span, "Import a skin or LAN look", "Open the file and linked Bedrock appearance picker.",
-                    () -> editor.openImport());
+        var categories = BedrockLibrary.Category.values();
+        int rowHeight = categoryHeight();
+        for (int i = 0; i < categories.length; i++) {
+            var next = categories[i];
+            long count = items().stream().filter(item -> item.category() == next).count();
+            var tab = addRenderableWidget(Button.builder(Component.literal(fit(next.label + "  " + count, side - 8)), b -> {
+                category = next;
+                selected = null;
+                page = 0;
+                rebuildWidgets();
+            }).bounds(6, 24 + i * rowHeight, side, rowHeight - 1).build());
+            tab.active = category != next && count > 0;
         }
-    }
 
-    private List<BedrockLibrary.Item> results() {
-        if (synced == null) return List.of();
-        String query = search.strip().toLowerCase(Locale.ROOT);
-        return synced.snapshot().items().stream().filter(item ->
-                (item.title() + " " + item.kind()).toLowerCase(Locale.ROOT).contains(query)).toList();
-    }
-
-    private void initInventory(int footer) {
-        var field = addRenderableWidget(new EditBox(font, left, top + 55, span, 18, Component.literal("Search cosmetics")));
-        field.setHint(Component.literal("Search owned cosmetics"));
+        var field = addRenderableWidget(new EditBox(font, gridX, 24, gridWidth, 16, Component.literal("Search")));
+        field.setHint(Component.literal("Search " + category.label.toLowerCase(Locale.ROOT)));
         field.setValue(search);
         field.setResponder(value -> {
             if (value.equals(search)) return;
@@ -102,38 +83,82 @@ final class LibraryScreen extends Screen {
                 ((EditBox) widget).moveCursorTo(cursor, false);
             });
         });
-        var results = results();
-        int pages = Math.max(1, Math.ceilDiv(results.size(), perPage));
-        page = Math.clamp(page, 0, pages - 1);
-        for (int i = 0; i < perPage && page * perPage + i < results.size(); ++i) {
-            var item = results.get(page * perPage + i);
-            var label = (item.equals(selected) ? "✓ " : "") + item.title() + "  ·  " + item.kind();
-            button(left, top + 78 + i * 22, span, label, item.title(), () -> {
-                selected = item;
-                rebuildWidgets();
-            });
-        }
-        button(left + 88, footer, 20, "‹", "Previous page", () -> changePage(-1)).active = page > 0;
-        button(left + 110, footer, 20, "›", "Next page", () -> changePage(1)).active = page + 1 < pages;
-        var match = matchedItem();
-        button(left + 134, footer, Math.max(42, span - 208), "Edit matching outfit",
-                "Opens a local outfit that contains this owned cosmetic.",
-                () -> { if (match != null) edit(match, "Owned Bedrock cosmetic"); }).active = match != null;
+
+        int footer = height - 22;
+        button(gridX, footer, 20, "‹", "Previous page", () -> changePage(-1)).active = page > 0;
+        button(gridX + 22, footer, 20, "›", "Next page", () -> changePage(1)).active = page + 1 < pages();
+        int toggle = 104;
+        button(width - 6 - toggle, footer, toggle, "Cache: " + (Thumbnails.CACHE.enabled() ? "On" : "Off"),
+                "Keep preview pictures on disk. Turning this off deletes the saved ones.", () -> {
+                    Room.togglePreviewCache();
+                    rebuildWidgets();
+                });
+        var match = selected == null ? currentLook() : matchedItem();
+        boolean starter = selected == null && match == null && synced != null && synced.starter() != null;
+        int action = width - 6 - toggle - 4 - (gridX + 46);
+        button(gridX + 46, footer, action,
+                match != null ? "Wear " + (selected == null ? "current look" : selected.title())
+                        : starter ? "Use " + synced.starter() : "Import from Bedrock…",
+                match != null ? "Opens it in the editor. Press Equip there."
+                        : "Equip it in Bedrock, host a LAN world, join it, then import the look here.",
+                () -> {
+                    if (match != null) edit(match, "Bedrock cosmetic");
+                    else if (starter) {
+                        minecraft.gui.setScreen(editor);
+                        editor.importBase(synced.starter());
+                    } else editor.openImport();
+                });
+    }
+
+    private int categoryHeight() {
+        return Math.clamp((height - 26) / BedrockLibrary.Category.values().length, 12, 20);
+    }
+
+    private List<BedrockLibrary.Item> items() {
+        return synced == null ? List.of() : synced.snapshot().items();
+    }
+
+    private List<BedrockLibrary.Item> results() {
+        String query = search.strip().toLowerCase(Locale.ROOT);
+        return items().stream().filter(item -> item.category() == category
+                && item.title().toLowerCase(Locale.ROOT).contains(query)).toList();
+    }
+
+    private int pages() {
+        return Math.max(1, Math.ceilDiv(results().size(), columns * rows));
     }
 
     private void changePage(int delta) {
-        page += delta;
+        int next = Math.clamp(page + delta, 0, pages() - 1);
+        if (next == page) return;
+        page = next;
         selected = null;
         rebuildWidgets();
     }
 
+    private BedrockLibrary.Item itemAt(double x, double y) {
+        int column = (int) Math.floor((x - gridX) / cell), row = (int) Math.floor((y - gridY) / (cell + 10));
+        if (column < 0 || column >= columns || row < 0 || row >= rows) return null;
+        var results = results();
+        int index = page * columns * rows + row * columns + column;
+        return index < results.size() ? results.get(index) : null;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean twice) {
+        var item = itemAt(event.x(), event.y());
+        if (item != null && event.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            selected = item;
+            rebuildWidgets();
+            return true;
+        }
+        return super.mouseClicked(event, twice);
+    }
+
     @Override
     public boolean mouseScrolled(double x, double y, double dx, double dy) {
-        if (!owned || dy == 0) return super.mouseScrolled(x, y, dx, dy);
-        int pages = Math.max(1, Math.ceilDiv(results().size(), perPage));
-        int next = Math.clamp(page + (dy > 0 ? -1 : 1), 0, pages - 1);
-        if (next == page) return false;
-        changePage(next - page);
+        if (dy == 0 || x < gridX) return super.mouseScrolled(x, y, dx, dy);
+        changePage(dy > 0 ? -1 : 1);
         return true;
     }
 
@@ -170,6 +195,7 @@ final class LibraryScreen extends Screen {
         if (loading || !account.current()) return;
         loading = true;
         failure = "";
+        Thumbnails.retry();
         var known = Room.imports(account.owner());
         var locale = minecraft.options.languageCode;
         rebuildWidgets();
@@ -204,6 +230,11 @@ final class LibraryScreen extends Screen {
             if (error == null) synced = result;
             else failure = "Bedrock sync failed. Try Sync Library again.";
             page = 0;
+            selected = null;
+            // Open on the first group that has something in it.
+            if (items().stream().noneMatch(item -> item.category() == category))
+                items().stream().map(BedrockLibrary.Item::category).min(Comparator.naturalOrder())
+                        .ifPresent(first -> category = first);
             rebuildWidgets();
         }));
     }
@@ -221,28 +252,44 @@ final class LibraryScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
+        g.fill(gridX - 2, 22, width - 4, height - 25, 0xb0101b26);
         super.extractRenderState(g);
-        g.centeredText(font, title, width / 2, top + 3, 0xffffffff);
-        g.centeredText(font, fit("Bedrock account  " + account.displayName(), span), width / 2, top + 17, 0xffa6c3d7);
-        String status;
-        if (loading) status = "Reading the active outfit and owned inventory…";
-        else if (!failure.isEmpty()) status = failure;
-        else if (!owned) {
-            if (synced == null) status = "Sync with your Bedrock account.";
-            else if (currentLook() != null || synced.starter() != null) status = "This outfit can be loaded into the current slot.";
-            else if (synced.snapshot().active() == null) status = synced.snapshot().appearanceStatus();
-            else status = "Outfit found. Import its appearance from Bedrock LAN or a skin file.";
-        } else if (selected != null) {
-            status = matchedItem() == null ? "Owned. Equip it in Bedrock, then import the outfit over LAN."
-                    : "A local outfit contains this cosmetic.";
-        } else if (synced != null && !synced.snapshot().inventoryStatus().isEmpty()) {
-            status = synced.snapshot().inventoryStatus();
-        } else {
-            int count = results().size();
-            status = count == 0 ? "No cosmetics match this search."
-                    : count + " cosmetics  ·  Page " + (page + 1) + " / " + Math.ceilDiv(count, perPage);
+        g.outline(6, 24 + category.ordinal() * categoryHeight(), side, categoryHeight() - 1, 0xff78e1d2);
+        g.centeredText(font, "Character Creator  ·  " + account.displayName(), width / 2, 9, 0xffffffff);
+        var results = results();
+        var hovered = itemAt(hoverX, hoverY);
+        for (int i = 0; i < columns * rows && page * columns * rows + i < results.size(); i++) {
+            var item = results.get(page * columns * rows + i);
+            int x = gridX + i % columns * cell, y = gridY + i / columns * (cell + 10);
+            g.fill(x, y, x + cell - 2, y + cell + 8, item == hovered ? 0xff2b4256 : 0xff1b2c3b);
+            if (item.equals(selected)) g.outline(x, y, cell - 2, cell + 8, 0xff78e1d2);
+            var picture = Thumbnails.get(item.preview());
+            if (picture != null) {
+                int size = cell - 6;
+                int w = picture.width() >= picture.height() ? size : size * picture.width() / picture.height();
+                int h = picture.height() >= picture.width() ? size : size * picture.height() / picture.width();
+                g.blit(GuiPipeline.TEXTURED, picture.id(), x + (cell - 2 - w) / 2, y + 2 + (size - h) / 2, 0, 0, w, h,
+                        picture.width(), picture.height(), picture.width(), picture.height());
+            } else {
+                g.centeredText(font, "…", x + cell / 2 - 1, y + cell / 2 - 4, 0xff8ba3b5);
+            }
+            g.text(font, fit(item.title(), cell - 4), x + 2, y + cell - 2, 0xffffffff, false);
         }
-        int y = owned ? top + 85 + perPage * 22 : top + 61;
-        g.centeredText(font, fit(status, span), width / 2, y, 0xffd3e4f0);
+        if (hovered != null) g.setTooltipForNextFrame(Component.literal(hovered.title()), hoverX, hoverY);
+
+        String message = loading ? "Reading your Bedrock account…" : !failure.isEmpty() ? failure
+                : synced != null && !synced.snapshot().inventoryStatus().isEmpty() ? synced.snapshot().inventoryStatus()
+                : selected != null && matchedItem() == null
+                        ? "Locked art: wear it in Bedrock, then import."
+                : results.isEmpty() ? "Nothing in this group."
+                : "Page " + (page + 1) + " of " + pages();
+        g.centeredText(font, fit(message, width - gridX - 8), gridX + (width - gridX) / 2, height - 34, 0xffc2e8c3);
+    }
+
+    @Override
+    public void mouseMoved(double x, double y) {
+        hoverX = (int) x;
+        hoverY = (int) y;
+        super.mouseMoved(x, y);
     }
 }

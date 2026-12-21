@@ -264,7 +264,7 @@ final class DressingScreen extends Screen {
                 "Show or hide the cape that came with this character.",
                 () -> restyle(new Look(look.name(), look.skin(), look.slim(), !look.cape())))
                 .active = look.skin().capeData() != null;
-        button(panel, height - 42, panelWidth, "My Bedrock items", "Your active outfit and owned Bedrock cosmetics.",
+        button(panel, height - 42, panelWidth, "Character creator items", "Everything your Bedrock account owns, by category.",
                 () -> minecraft.gui.setScreen(new LibraryScreen(this, account)));
         button(panel, height - 22, panelWidth, "Import a skin file…", "A PNG, a skin pack, or a look received over LAN.",
                 this::openImport);

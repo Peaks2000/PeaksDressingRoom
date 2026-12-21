@@ -13,6 +13,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
+import net.minecraft.network.chat.MutableComponent;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
 public final class Room implements ClientModInitializer {
@@ -27,6 +28,25 @@ public final class Room implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         new ButtonSetting(BedrockSettings.INSTANCE, TITLE.copy(), () -> open(Minecraft.getInstance().gui.screen()));
+        new ButtonSetting(BedrockSettings.INSTANCE, Component.translatableWithFallback(
+                "bedrock_settings.viafabricplus.peaks_preview_cache", "Cache cosmetic previews"), Room::togglePreviewCache) {
+            @Override
+            public MutableComponent displayValue() {
+                return Component.literal("Cache cosmetic previews: " + (Thumbnails.CACHE.enabled() ? "On" : "Off"));
+            }
+        };
+    }
+
+    static void togglePreviewCache() {
+        try {
+            Thumbnails.CACHE.enabled(!Thumbnails.CACHE.enabled());
+        } catch (java.io.IOException e) {
+            System.getLogger("PeaksRoom").log(System.Logger.Level.WARNING, "Could not change preview caching", e);
+        }
+    }
+
+    public static void clearPreviews() {
+        Minecraft.getInstance().execute(Thumbnails::clear);
     }
 
     public static void open(Screen parent) {
