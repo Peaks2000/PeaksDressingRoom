@@ -2,16 +2,22 @@
 package dev.peaks.room;
 
 import com.viaversion.viafabricplus.settings.impl.BedrockSettings;
+import com.viaversion.viafabricplus.protocoltranslator.ProtocolTranslator;
 import com.viaversion.viafabricplus.settings.type.ButtonSetting;
 import com.viaversion.viafabricplus.util.bedrock.*;
 import com.viaversion.viaversion.api.connection.UserConnection;
 import java.util.*;
+import java.util.concurrent.CompletableFuture;
+import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.raphimc.viabedrock.protocol.model.SkinData;
 
 public final class Room implements ClientModInitializer {
+    public static final Component TITLE = Component.literal("Dressing Room");
+    private static volatile long wearRequest;
     private record Equipped(UserConnection connection, UUID uuid, BedrockSkinAppearance appearance) {}
     private static volatile Equipped equipped;
     private static final LinkedHashMap<UUID, Look> recent = new LinkedHashMap<>();
@@ -20,10 +26,66 @@ public final class Room implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
-        new ButtonSetting(BedrockSettings.INSTANCE, Component.literal("Dressing Room"), () -> {
-            var gui = Minecraft.getInstance().gui;
-            gui.setScreen(new DressingScreen(gui.screen()));
-        });
+        new ButtonSetting(BedrockSettings.INSTANCE, TITLE.copy(), () -> open(Minecraft.getInstance().gui.screen()));
+    }
+
+    public static void open(Screen parent) {
+        Minecraft.getInstance().gui.setScreen(new DressingScreen(parent));
+    }
+
+    public static boolean isPlayingBedrock() {
+        return LiveSkin.route(ProtocolTranslator.getPlayNetworkUserConnection()) != null;
+    }
+
+    static void wear(Look look, Consumer<String> status) {
+        long request = ++wearRequest;
+        var connection = ProtocolTranslator.getPlayNetworkUserConnection();
+        var route = LiveSkin.route(connection);
+        if (route == null || active != connection || connection.getProtocolInfo().getUuid() == null) {
+            status.accept("Saved for your next direct Bedrock join.");
+            return;
+        }
+        var client = Minecraft.getInstance();
+        var uuid = connection.getProtocolInfo().getUuid();
+        boolean useJava = look == null;
+        // The existing Java skin capture can wait briefly for Mojang's texture loader.
+        CompletableFuture.supplyAsync(() -> useJava ? LiveSkin.javaSkin(connection) : look)
+                .whenComplete((selection, error) -> client.execute(() -> {
+                    if (wearRequest != request) return;
+                    if (error != null || selection == null || active != connection
+                            || ProtocolTranslator.getPlayNetworkUserConnection() != connection) {
+                        status.accept("Saved. Reconnect to Bedrock to wear it.");
+                        return;
+                    }
+                    connection.getChannel().eventLoop().execute(() -> {
+                        if (wearRequest != request) return;
+                        if (active != connection || !connection.getChannel().isActive()) {
+                            client.execute(() -> {
+                                if (wearRequest == request) status.accept("Saved for your next direct Bedrock join.");
+                            });
+                            return;
+                        }
+                        String message;
+                        try {
+                            var appearance = selection.appearance();
+                            if (LiveSkin.send(connection, route, uuid, LiveSkin.wardrobeSkin(selection, appearance), selection.name())) {
+                                equipped = useJava ? null : new Equipped(connection, uuid, appearance);
+                                BedrockSkinBridge.installAppearance(connection, uuid, appearance);
+                                message = "Skin sent. The Bedrock server controls who can see it.";
+                            } else {
+                                message = "Saved. Reconnect to apply the skin on this server.";
+                            }
+                        } catch (Exception e) {
+                            System.getLogger("PeaksRoom").log(System.Logger.Level.WARNING,
+                                    "Bedrock skin update could not be sent", e);
+                            message = "Saved. The live update failed. Reconnect to wear it.";
+                        }
+                        final String result = message;
+                        client.execute(() -> {
+                            if (wearRequest == request) status.accept(result);
+                        });
+                    });
+                }));
     }
 
     public static void begin(UserConnection c) {
@@ -40,7 +102,7 @@ public final class Room implements ClientModInitializer {
     }
 
     public static boolean login(UserConnection c, Map<String, Object> claims) {
-        if (c == null || c != active)
+        if (c == null || c != active || LiveSkin.READING_JAVA_SKIN.isBound())
             return false;
         try {
             var account = Account.current();

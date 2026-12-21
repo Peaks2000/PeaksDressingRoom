@@ -22,18 +22,18 @@ final class DressingScreen extends Screen {
             0xffffdfaf, 0xffdc4b49, 0xfff39137, 0xffffd24e, 0xff92cb4a, 0xff299665, 0xff38cdcf, 0xff4186df,
             0xff9955d2, 0xfff270a4};
     private int slot = Math.max(0, wardrobe.active()), cast = -1, mode, ticks;
-    private int left, top, panel, px, py, pw, ph, ink = PALETTE[12], active = wardrobe.active();
+    private int left, top, panel, px, py, pw, ph, footer, ink = PALETTE[12], active = wardrobe.active();
     private float yaw = -.30f, pitch = -.07f, zoom = 1;
     private String status = "", name = "", hex = "38CDCF";
     private Look look;
     private Preview preview;
     private Paint paint = new Paint();
     private EditBox color;
-    private boolean dirty, busy, stroke, broken;
+    private boolean dirty, busy, wearing, stroke, broken;
     private final String[] modes = {"Turn", "Paint", "Replace"};
 
     DressingScreen(Screen parent) {
-        super(Component.literal("Dressing Room"));
+        super(Room.TITLE);
         this.parent = parent;
     }
     private static Component label(String s) {
@@ -89,8 +89,7 @@ final class DressingScreen extends Screen {
         }
     }
     private void setLook(Look next, boolean edited, String message) {
-        var view = new Preview(next, pw, ph);
-        view.project(yaw, pitch, zoom);
+        var view = preview(next);
         look = next;
         name = look.name();
         preview = view;
@@ -100,10 +99,18 @@ final class DressingScreen extends Screen {
         rebuildWidgets();
     }
     private void refresh() {
-        preview = new Preview(look, pw, ph);
-        preview.project(yaw, pitch, zoom);
+        preview = preview(look);
         rebuildWidgets();
     }
+
+    private Preview preview(Look current) {
+        var view = new Preview(current, pw, ph);
+        view.project(yaw, pitch, zoom);
+        lastWidth = pw;
+        lastHeight = ph;
+        return view;
+    }
+
     @Override
     protected void init() {
         int w = Math.min(width - 12, 430);
@@ -113,15 +120,14 @@ final class DressingScreen extends Screen {
         px = left;
         py = top + 39;
         pw = panel - left - 6;
-        ph = 146;
+        footer = Math.min(top + 206, height - 21);
+        ph = Math.clamp(footer - py - 14, 32, 146);
         if (look == null) {
             load();
             return;
         }
-        if (preview == null || pw != lastWidth) {
-            preview = new Preview(look, pw, ph);
-            preview.project(yaw, pitch, zoom);
-            lastWidth = pw;
+        if (preview == null || pw != lastWidth || ph != lastHeight) {
+            preview = preview(look);
         }
         int row = top + 17;
         for (int i = 0; i < 5; i++) {
@@ -137,7 +143,7 @@ final class DressingScreen extends Screen {
                 "Find the matching imported character for your active Bedrock appearance.", this::cloud)
                 .active = !busy;
         button(panel + 77, row, 75, "Import",
-                "Choose a skin file or a character received from Bedrock.", this::openImport)
+                "Import a PNG, skin pack, or character received from Bedrock.", this::openImport)
                 .active = !busy;
         var titleBox =
                 addRenderableWidget(new EditBox(font, panel + 1, py + 1, 150, 16, label("Character name")));
@@ -173,7 +179,7 @@ final class DressingScreen extends Screen {
                     rebuildWidgets();
                 });
         button(panel + 77, py + 42, 75, "Undo", "Undo a stroke or colour replacement.", paint::undo);
-        color = addRenderableWidget(new EditBox(font, panel + 21, py + 95, 66, 16, label("Hex colour")));
+        color = addRenderableWidget(new EditBox(font, panel + 21, py + 89, 66, 16, label("Hex colour")));
         color.setMaxLength(6);
         color.setValue(hex);
         color.setResponder(s -> {
@@ -181,16 +187,16 @@ final class DressingScreen extends Screen {
             if (s.matches("[0-9A-Fa-f]{6}"))
                 ink = 0xff000000 | Integer.parseInt(s, 16);
         });
-        button(panel + 90, py + 94, 62, look.cape() ? "Cape on" : "Cape off", "Toggle an imported cape.", () -> {
+        button(panel + 90, py + 88, 62, look.cape() ? "Cape on" : "Cape off", "Toggle an imported cape.", () -> {
             look = new Look(look.name(), look.skin(), look.slim(), !look.cape());
             dirty = true;
             refresh();
         }).active = look.skin().capeData() != null;
-        button(panel, py + 116, 75, "Save", "Write this local slot without changing your Bedrock account.",
+        button(panel, py + 108, 61, "Save", "Keep edits in this slot without applying them to the server.",
                 () -> save(false));
-        button(panel + 77, py + 116, 75, "Save & wear", "Use this look on your next Bedrock connection.",
-                () -> save(true));
-        int y = top + 206;
+        button(panel + 63, py + 108, 89, "Save & wear", "Save and send this skin to the current Bedrock server.",
+                () -> save(true)).active = !wearing;
+        int y = footer;
         button(left, y, 23, "<", "Turn left.", () -> turn(-.45f));
         button(left + 25, y, 23, ">", "Turn right.", () -> turn(.45f));
         button(left + 50, y, 23, "−", "Zoom out.", () -> zoom(-.2f));
@@ -213,19 +219,36 @@ final class DressingScreen extends Screen {
                 status = "Could not save a copy.";
             }
         });
-        button(panel, y, 88, "Java skin", "Restore normal Peaks skin selection on your next connection.", () -> {
-            try {
-                wardrobe.select(-1);
-                active = -1;
-                status = "Using Java skin on next join.";
-                rebuildWidgets();
-            } catch (IOException e) {
-                status = "Could not save the selection.";
-            }
-        });
-        button(panel + 90, y, 62, "Done", "Go back.", this::onClose);
+        button(panel, y, 110, "Use My Java Skin", "Restore your Minecraft Java profile skin for Bedrock.",
+                this::useJavaSkin).active = !wearing;
+        button(panel + 112, y, 40, "Done", "Go back.", this::onClose);
     }
-    private int lastWidth;
+    private int lastWidth, lastHeight;
+
+    private void useJavaSkin() {
+        try {
+            if (!owner.equals(Account.owner(Account.current()))) {
+                status = "Account changed. Reopen Dressing Room.";
+                return;
+            }
+            wardrobe.select(-1);
+            active = -1;
+            applySkin(null);
+        } catch (IOException e) {
+            status = "Could not save the selection.";
+        }
+    }
+
+    private void applySkin(Look selection) {
+        wearing = true;
+        status = "Applying skin…";
+        rebuildWidgets();
+        Room.wear(selection, result -> {
+            wearing = false;
+            status = result;
+            if (minecraft.gui.screen() == this) rebuildWidgets();
+        });
+    }
     private void zoom(float by) {
         zoom = Math.clamp(zoom + by, .5f, 2.5f);
         preview.project(yaw, pitch, zoom);
@@ -245,7 +268,7 @@ final class DressingScreen extends Screen {
         }
         leave(() -> {
             try {
-                setLook(next, true, "Imported into slot " + (slot + 1) + ". Save to keep it.");
+                setLook(next, true, "Imported. Choose Save & wear to apply it.");
             } catch (RuntimeException e) {
                 status = "This character could not be displayed.";
             }
@@ -322,9 +345,13 @@ final class DressingScreen extends Screen {
                 }
                 dirty = false;
                 broken = false;
-                status = active == slot ? "Equipped for your next Bedrock join."
-                                        : "Saved in slot " + (slot + 1) + ".";
-                rebuildWidgets();
+                if (wear) {
+                    // The editor remains mutable while a packet is queued.
+                    applySkin(updated.copy());
+                } else {
+                    status = "Saved in slot " + (slot + 1) + ". Choose Save & wear to apply it.";
+                    rebuildWidgets();
+                }
             } catch (Exception e) {
                 status = "Save failed. Check disk space or skin size.";
             }
@@ -360,27 +387,29 @@ final class DressingScreen extends Screen {
         g.fill(px + 6, py + ph - 8, px + pw - 6, py + ph - 7, 0xff36535b);
         preview.draw(g, px, py);
         for (int i = 0; i < 16; i++) {
-            int x = panel + i % 8 * 19, y = py + 63 + i / 8 * 15;
+            int x = panel + i % 8 * 19, y = py + 61 + i / 8 * 13;
             if (ink == PALETTE[i])
-                g.fill(x - 1, y - 1, x + 18, y + 14, 0xffffffff);
-            g.fill(x, y, x + 17, y + 13, PALETTE[i]);
+                g.fill(x - 1, y - 1, x + 18, y + 12, 0xffffffff);
+            g.fill(x, y, x + 17, y + 11, PALETTE[i]);
         }
-        g.fill(panel, py + 95, panel + 16, py + 111, ink);
-        g.centeredText(font,
-                mode == 0           ? "Drag to rotate"
-                        : mode == 1 ? "Paint • right-click to pick"
-                                    : "Replace all matching pixels",
-                panel + 76, py + 138, 0xffa6e8e3);
-        g.centeredText(font, font.plainSubstrByWidth(status, width - 8), width / 2, top + 192, 0xffbdf0c0);
+        g.fill(panel, py + 89, panel + 16, py + 105, ink);
+        if (footer - py >= 154) {
+            g.centeredText(font,
+                    mode == 0 ? "Drag to rotate" : mode == 1 ? "Paint • right-click to pick" : "Replace matching pixels",
+                    panel + 76, py + 130, 0xffa6e8e3);
+        }
+        int statusWidth = footer - py >= 145 ? width - 8 : pw;
+        int statusCenter = footer - py >= 145 ? width / 2 : px + pw / 2;
+        g.centeredText(font, font.plainSubstrByWidth(status, statusWidth), statusCenter, footer - 13, 0xffbdf0c0);
     }
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
         int x = (int) e.x(), y = (int) e.y();
-        if (x >= panel && x < panel + 152 && y >= py + 63 && y < py + 93) {
-            pick(PALETTE[(x - panel) / 19 + 8 * ((y - py - 63) / 15)]);
+        if (x >= panel && x < panel + 152 && y >= py + 61 && y < py + 87) {
+            pick(PALETTE[(x - panel) / 19 + 8 * ((y - py - 61) / 13)]);
             return true;
         }
-        stroke = x >= px && x < px + pw && y >= py && y < py + ph;
+        stroke = preview != null && x >= px && x < px + pw && y >= py && y < py + ph;
         if (!stroke)
             return super.mouseClicked(e, twice);
         var p = preview.at(x - px, y - py);

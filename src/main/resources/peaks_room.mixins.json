@@ -1,4 +1,4 @@
 {
   "required": true, "package": "dev.peaks.room.mixin", "compatibilityLevel": "JAVA_25",
-  "client": ["BridgeMixin", "ProviderMixin", "FirstPersonHandsMixin", "ModelPartAccessor"], "injectors": {"defaultRequire": 1}
+  "client": ["BridgeMixin", "ProviderMixin", "FirstPersonHandsMixin", "ModelPartAccessor", "TitleScreenMixin", "PauseScreenMixin"], "injectors": {"defaultRequire": 1}
 }

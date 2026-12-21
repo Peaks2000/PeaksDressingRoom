@@ -1,6 +1,6 @@
 {
   "schemaVersion": 1, "id": "peaks_dressing_room",
-  "name": "Peaks Dressing Room", "version": "0.2.1",
+  "name": "Peaks Dressing Room", "version": "0.2.2",
   "description": "Load, paint and wear Bedrock characters in ViaFabricPlusPeaks.",
   "environment": "client", "license": "GPL-3.0-or-later",
   "entrypoints": {"client":["dev.peaks.room.Room"]},

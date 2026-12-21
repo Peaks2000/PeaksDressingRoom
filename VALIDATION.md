@@ -1,3 +1,12 @@
+# Local verification of 0.2.2
+
+Tested addon SHA-256 is `ac5e58fc671bb6b04b1d77c8a77d39750d50fa0bece5d9fbb39cece90a5ee786`.
+
+* All 15 tests passed against the regular and Modrinth editions of ViaFabricPlusPeaks 6.10.4, 6.11.3 and 6.12.1. The six builds produced identical addon JARs.
+* Two muted Minecraft Java 26.4.1 clients joined a private Bedrock Dedicated Server 1.26.70.3. The sending client opened Dressing Room from the title screen and the Bedrock pause menu. The observing client received the custom 4D skin after Save & wear and received the Java skin after Use My Java Skin, without either client reconnecting. This passed with 6.12.1 and 6.11.3 Modrinth Edition on the maintained route and with 6.12.1 Modrinth Edition on the isolated route.
+* The Java skin check used Minecraft's bundled profile skin because the isolated clients were signed out. The earlier probe showed Bedrock rejecting a classic skin packet with a blank geometry field. The addon now sends the vanilla geometry already available in ViaBedrock for classic skins. Live updates use the [Bedrock PlayerSkin packet](https://mojang.github.io/bedrock-protocol-docs/1.26.70/packets/player-skin-packet/).
+* Public server skin policies, Realms and Xbox friend sessions were outside this check. Both new buttons are registered by the addon.
+
 # Local verification of 0.2.1
 
 Tested addon SHA-256 is `adc1442c2adf29d359c7c6b037d296f5d956de38d12a8164f526edbeefd575a6`.
