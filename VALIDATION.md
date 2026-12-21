@@ -1,3 +1,11 @@
+# Local verification of 0.2.0
+
+Tested addon SHA-256 is `0be62505bf4d166b4f45e817891ec2c0cbadce4f9db0adb4f7b4f65d817e7bee`.
+
+* All 15 tests passed in four clean builds against both editions of ViaFabricPlusPeaks 6.12.1 and 6.10.4. Each build produced the same addon JAR.
+* On Minecraft 26.4.1 with Fabric Loader 0.20.1, a silent render probe invoked Minecraft's first-person hand submission with a synthetic 128×128 Bedrock skin. It reproduced the wrong Java texture coordinates with the addon absent. With the addon present, it checked the wrist-only left hand, the right-arm mesh and its cuff, the original Bedrock texture coordinates, and the correct shoulder placement on all four builds.
+* The probe also verified animated-frame UVs, a standard Java fallback for skins with no separate arm or hand, and unchanged texture selection for a normal Java skin. The custom hand draw left the shared body model's pose untouched. No live accounts or public servers were used.
+
 # Local verification of 0.2.0-beta.3
 
 Tested addon SHA-256 is `1e14855e9bcb819d8e4a27df4b671d13a3c5bb9bf29ea217e558c29a6ab74f6e`.

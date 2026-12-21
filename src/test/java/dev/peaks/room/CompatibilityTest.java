@@ -6,6 +6,8 @@ import static org.junit.Assert.*;
 import com.google.gson.JsonParser;
 import java.io.InputStreamReader;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
+import java.util.List;
 import net.fabricmc.loader.api.Version;
 import net.fabricmc.loader.api.metadata.version.VersionPredicate;
 import org.junit.Test;
@@ -22,12 +24,19 @@ public class CompatibilityTest {
                 if (!metadata.get("id").getAsString().equals("peaks_dressing_room")) continue;
                 var depends = metadata.getAsJsonObject("depends");
                 assertTrue("Peaks fork marker is required", depends.has("viafabricpluspeaks"));
-                var range = VersionPredicate.parse(depends.get("viafabricplus").getAsString());
-                for (String version : new String[]{"6.10.4", "6.10.4-modrinth.1", "6.10.5-beta.1",
-                        "6.10.5-beta.1-modrinth.1", "6.10.5-beta.2", "6.10.5-beta.2-modrinth.1"})
-                    assertTrue(version, range.test(Version.parse(version)));
-                for (String version : new String[]{"6.10.3", "6.10.3-modrinth.1", "6.10.4-beta.1", "6.11.0"})
-                    assertFalse(version, range.test(Version.parse(version)));
+                var ranges = new ArrayList<VersionPredicate>();
+                for (var range : depends.getAsJsonArray("viafabricplus")) {
+                    ranges.add(VersionPredicate.parse(range.getAsString()));
+                }
+                for (String version : List.of("6.10.4", "6.10.4-modrinth.1", "6.10.5-beta.2",
+                        "6.10.5-beta.2-modrinth.1", "6.12.1", "6.12.1-modrinth.1")) {
+                    var parsed = Version.parse(version);
+                    assertTrue(version, ranges.stream().anyMatch(range -> range.test(parsed)));
+                }
+                for (String version : List.of("6.10.3", "6.10.4-beta.1", "6.11.0", "6.12.0", "6.12.1-beta.1", "6.13.0")) {
+                    var parsed = Version.parse(version);
+                    assertFalse(version, ranges.stream().anyMatch(range -> range.test(parsed)));
+                }
                 return;
             }
         }

@@ -1,12 +1,12 @@
-# Peaks Dressing Room 0.2.0 beta 3
+# Peaks Dressing Room 0.2.0
 
-A client-only Fabric addon for Minecraft Java 26.4.1 and ViaFabricPlusPeaks. One addon JAR works with both the regular and Modrinth editions of Peaks. Tested with Peaks 6.10.4 and 6.10.5-beta.2, Fabric Loader 0.20.1 and Java 25. It uses the existing Peaks Bedrock connection. No server mod is required.
+A client-only Fabric addon for Minecraft Java 26.4.1 and ViaFabricPlusPeaks. One addon JAR works with both the regular and Modrinth editions of Peaks. Tested with Peaks 6.12.1, Fabric Loader 0.20.1 and Java 25. It uses the existing Peaks Bedrock connection. No server mod is required.
 
-[Download beta 3](https://github.com/Peaks2000/PeaksDressingRoom/releases/tag/0.2.0-beta.3) · [ViaFabricPlusPeaks 6.10.4](https://github.com/Peaks2000/ViaFabricPlusPeaks/releases/tag/6.10.4) · [Test results](VALIDATION.md) · [Pull requests](https://github.com/Peaks2000/PeaksDressingRoom/pulls)
+[Download 0.2.0](https://github.com/Peaks2000/PeaksDressingRoom/releases/tag/0.2.0) · [ViaFabricPlusPeaks 6.12.1](https://github.com/Peaks2000/ViaFabricPlusPeaks/releases/tag/6.12.1) · [Test results](VALIDATION.md) · [Pull requests](https://github.com/Peaks2000/PeaksDressingRoom/pulls)
 
 ## Use a character
 
-1. Replace any older Peaks Dressing Room JAR with the new one. Keep one edition of ViaFabricPlusPeaks beside it in the instance's `mods` folder. Both `6.10.4` and `6.10.4-modrinth.1` are supported. Restart Minecraft.
+1. Replace any older Peaks Dressing Room JAR with the new one. Keep one edition of ViaFabricPlusPeaks beside it in the instance's `mods` folder. Both `6.12.1` and `6.12.1-modrinth.1` are supported. The previously supported 6.10.4 and 6.10.5 builds also work. Restart Minecraft.
 2. Open ViaFabricPlus settings, choose Bedrock, then Dressing Room. You can also search the settings for Dressing Room.
 3. Select a numbered slot. Click **Import** to open Downloads, or drag a skin file onto the editor. Choose a character if your pack contains several. **Base skin** cycles the built-in characters.
 4. Click **Turn** to switch to **Paint**. Pick a swatch or enter a six-digit RGB colour. Drag over the model to paint. Right-click to sample a colour. Click **Paint** to switch to **Replace**, then click a pixel to replace that colour throughout its texture. **Undo** reverses the last stroke or replacement. Click **Replace** to return to rotation. The arrow and zoom buttons work in all modes.
@@ -27,14 +27,14 @@ Sign into the same Bedrock account in Peaks and in Bedrock Edition on a second d
 
 * **Account** reads the active outfit from Minecraft's Persona service. It matches piece IDs to a previously imported look or saved slot. If the Bedrock Worlds addon installed the default cast definitions, a matching unmodified default can also load as its Minecraft base skin. The service may return no active outfit. This lookup cannot download all your cloud slots or assemble missing Marketplace items.
 * **Import → Bedrock** uses character data sent by Bedrock itself. Equip one of your saved characters on the other device and host a LAN world. Join through Peaks' dedicated Bedrock LAN screen using the local guest route. The host must report the linked account's player UUID and send the complete skin. Change outfits on the host while connected, or reconnect with each one equipped. Return to Dressing Room in the same Java session and choose **Import → Bedrock** to see the last five matching looks. Save each one in its own slot before quitting. A count of zero means no linked character has arrived in this session. Local files are still available.
-* Peaks selects the visible geometry, including 4D meshes under standard humanoid names. Animations run in **Turn** mode and pause for painting and sampling. Painting edits texture pixels. It does not change ownership or equip new Marketplace clothing. Supported animated layers play through Peaks in-game. Creator geometry fixes the arm shape. The cape toggle requires a supplied cape.
+* Peaks selects the visible geometry, including 4D meshes under standard humanoid names. Animations run in **Turn** mode and pause for painting and sampling. Painting edits texture pixels. It does not change ownership or equip new Marketplace clothing. Supported animated layers play through Peaks in-game. In first person, Peaks Dressing Room uses the custom arm or hand geometry and texture where the model supplies it. A model with no separate arm or hand uses a standard Java hand. The cape toggle requires a supplied cape.
 * Servers and peers can restrict custom skins. This addon sends edited appearances as untrusted. Java multiplayer and the Bedrock account's cloud data are unchanged.
 
 ## ViaProxyPeaks
 
-With the matching 6.10.5-beta.1 client and proxy, Peaks can forward remote appearances to the Java client. **Import → Bedrock** can also pick up a forwarded look if the remote player UUID matches the linked Bedrock account. The proxy sends render data only. These looks lack the piece IDs needed by **Account**. Forwarding must be enabled on the proxy.
+ViaProxyPeaks can forward remote appearances to ViaFabricPlusPeaks. **Import → Bedrock** can also pick up a forwarded look if the remote player UUID matches the linked Bedrock account. The proxy sends render data only. These looks lack the piece IDs needed by **Account**. Forwarding must be enabled on the proxy.
 
-The proxy keeps your local Java skin. **Save & wear** takes effect on direct Bedrock connections. On 6.10.4 use direct LAN for linked character transfers.
+The proxy keeps your local Java skin. **Save & wear** takes effect on direct Bedrock connections.
 
 ## Storage and recovery
 
@@ -44,13 +44,13 @@ Local files live under `config/peaks-dressing-room/<account-key>/` in your insta
 
 ## Build
 
-Use JDK 25 and Gradle 9.9.2. Download either VFPP JAR from the linked 6.10.4 release and run the following from the repository root.
+Use JDK 25 and Gradle 9.9.2. Download either VFPP JAR from the linked 6.12.1 release and run the following from the repository root.
 
 ```sh
-gradle clean build -PpeaksJar="/path/to/ViaFabricPlusPeaks-6.10.4.jar"
+gradle clean build -PpeaksJar="/path/to/ViaFabricPlusPeaks-6.12.1.jar"
 ```
 
-For the Modrinth edition, use the path to `ViaFabricPlusPeaks-6.10.4-modrinth.1.jar` instead. The dependency JAR is a local build input. The standalone addon is written to `build/libs/`. See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE) for provenance and terms.
+For the Modrinth edition, use the path to `ViaFabricPlusPeaks-6.12.1-modrinth.1.jar` instead. The dependency JAR is a local build input. The standalone addon is written to `build/libs/`. See [NOTICE.md](NOTICE.md) and [LICENSE](LICENSE) for provenance and terms.
 
 ## Contributing
 

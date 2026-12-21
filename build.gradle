@@ -1,9 +1,9 @@
 plugins { id 'net.fabricmc.fabric-loom' version '1.19-SNAPSHOT' }
 group = 'dev.peaks'
-version = '0.2.0-beta.3'
+version = '0.2.0'
 
 repositories { mavenCentral() }
-def peaks = file(findProperty('peaksJar') ?: 'libs/ViaFabricPlusPeaks-6.10.4.jar')
+def peaks = file(findProperty('peaksJar') ?: 'libs/ViaFabricPlusPeaks-6.12.1.jar')
 def unpack = tasks.register('unpackPeaks', Sync) {
     from zipTree(peaks)
     include 'META-INF/jars/*.jar'
