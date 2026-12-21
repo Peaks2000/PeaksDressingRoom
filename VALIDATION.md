@@ -1,3 +1,12 @@
+# Local verification of 0.3.0
+
+Tested addon SHA-256 is `fa1c6a32396f9fd6a80ca55d0ccd424dd028b52f9e94b90ab50c7b6259fec2f9`.
+
+* All 19 tests passed in clean builds against the regular and Modrinth editions of ViaFabricPlusPeaks 6.11.3, 6.12.1 and 6.12.4. The six builds produced identical addon JARs.
+* A signed-out 26.4.1 test client with ViaFabricPlusPeaks 6.12.4 opened the editor with a stand-in account link. Simulated clicks switched tabs and characters, picked a base skin, turned the model, painted, and saved and selected a character.
+* Left and right clicks now use this Minecraft version's button numbers. Earlier releases treated a left click as a right click in the editor.
+* A live Microsoft account, its Bedrock inventory, and sending a skin to a server were not tested for this release. The skin sending code last passed against a Bedrock server in 0.2.3.
+
 # Local verification of 0.2.4
 
 Tested addon SHA-256 is `715aa886b1f15dcb2654ec9dba56bbafc27d43c00d0af762cf48a9681ce29677`.

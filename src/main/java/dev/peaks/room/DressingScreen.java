@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.peaks.room;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import java.io.*;
 import java.nio.file.*;
 import java.util.*;
@@ -13,6 +14,12 @@ import net.minecraft.resources.Identifier;
 
 final class DressingScreen extends Screen {
     private enum Tool { ROTATE, BRUSH, REPLACE }
+    private enum Tab { CHARACTERS, SKIN, PAINT }
+    private record Card(int x, int y, int w, int h) {
+        boolean has(double mx, double my) {
+            return mx >= x && mx < x + w && my >= y && my < y + h;
+        }
+    }
 
     private final Screen parent;
     private final Account.Link account;
@@ -23,7 +30,7 @@ final class DressingScreen extends Screen {
             0xffffdfaf, 0xffdc4b49, 0xfff39137, 0xffffd24e, 0xff92cb4a, 0xff299665, 0xff38cdcf, 0xff4186df,
             0xff9955d2, 0xfff270a4};
     private int slot, cast = -1, ticks, active;
-    private int left, span, top, panel, panelWidth, px, py, pw, ph, footer, paletteY, nameY;
+    private int panel, panelWidth, px, py, pw, ph, paletteY, content, modelY, modelHeight;
     private int ink = PALETTE[12];
     private float yaw = -.30f, pitch = -.07f, zoom = 1;
     private String status = "", name = "", hex = "38CDCF", origin = "";
@@ -33,6 +40,13 @@ final class DressingScreen extends Screen {
     private Tool tool = Tool.ROTATE;
     private EditBox colorField;
     private boolean dirty, replacement, wearing, stroke, broken, empty;
+    // Only painting, renaming and imports are worth a warning. Browsing base skins is not.
+    private boolean handmade;
+    private boolean turning;
+    private Tab tab = Tab.CHARACTERS;
+    private final List<Card> cards = new ArrayList<>();
+    private final List<Preview> thumbs = new ArrayList<>();
+    private final List<String> captions = new ArrayList<>();
 
     DressingScreen(Screen parent, Account.Link account) {
         super(Room.TITLE);
@@ -66,9 +80,10 @@ final class DressingScreen extends Screen {
         }, label(title), label(message)));
     }
     private void leave(Runnable action) {
-        if (dirty)
+        if (dirty && handmade)
             confirm("Discard edits?", "Your saved characters will stay unchanged.", () -> {
                 dirty = false;
+                handmade = false;
                 action.run();
             });
         else
@@ -95,7 +110,7 @@ final class DressingScreen extends Screen {
             empty = saved == null;
             origin = empty ? "Minecraft base" : "Local wardrobe";
             setLook(empty ? starter(0) : saved, false,
-                    empty ? "Choose a base, open Bedrock Library, or import a skin file." : "Saved outfit loaded.");
+                    empty ? "Open Skin to make your character." : "Saved outfit loaded.");
         } catch (Exception e) {
             broken = true;
             empty = false;
@@ -115,6 +130,7 @@ final class DressingScreen extends Screen {
         paint = new Paint();
         dirty = edited;
         replacement = edited;
+        handmade = false;
         status = message;
         rebuildWidgets();
     }
@@ -124,119 +140,171 @@ final class DressingScreen extends Screen {
     }
 
     private Preview preview(Look current) {
-        var view = new Preview(current, pw, ph);
+        var view = new Preview(current, pw, modelHeight);
         view.project(yaw, pitch, zoom);
         lastWidth = pw;
-        lastHeight = ph;
+        lastHeight = modelHeight;
         return view;
     }
 
     @Override
     protected void init() {
         if (!accountCurrent()) return;
-        span = Math.min(width - 16, 520);
-        left = (width - span) / 2;
-        top = Math.max(4, (height - 238) / 2);
-        panelWidth = Math.clamp(span / 2, 140, 188);
-        panel = left + span - panelWidth;
-        px = left;
-        py = top + 48;
-        pw = panel - left - 8;
-        footer = Math.min(top + 214, height - 22);
-        ph = Math.max(28, footer - py - 42);
-        paletteY = py + 48;
-        nameY = py + 35;
+        panelWidth = Math.clamp(width * 2 / 5, 150, 230);
+        panel = 6;
+        content = 46;
+        px = panel + panelWidth + 6;
+        py = 22;
+        pw = width - px - 6;
+        ph = Math.max(60, height - py - 46);
+        paletteY = content + 24;
+        // Leave room for the name above the model and the hint below it.
+        modelY = py + 14;
+        modelHeight = ph - 28;
         if (look == null) {
             load();
             return;
         }
-        if (preview == null || pw != lastWidth || ph != lastHeight) preview = preview(look);
+        if (preview == null || pw != lastWidth || modelHeight != lastHeight) preview = preview(look);
 
-        int slotWidth = Math.min(58, (span - 8) / Wardrobe.SLOTS);
-        for (int i = 0; i < Wardrobe.SLOTS; i++) {
-            int index = i;
-            String text = (active == i ? "★ " : "") + "Slot " + (i + 1);
-            button(left + i * slotWidth, top + 26, slotWidth - 3, text,
-                    active == i ? "Selected to wear on Bedrock." : "Open this local wardrobe slot.",
-                    () -> leave(() -> { slot = index; load(); })).active = i != slot;
+        button(panel, 2, 44, "‹ Done", "Close the Dressing Room.", this::onClose);
+        int third = panelWidth / 3;
+        String[] tabs = {"Looks", "Skin", "Paint"};
+        for (int i = 0; i < tabs.length; i++) {
+            Tab next = Tab.values()[i];
+            button(panel + i * third, 24, third - 2, tabs[i], switch (next) {
+                case CHARACTERS -> "Pick which of your five characters to edit.";
+                case SKIN -> "Choose what your character looks like.";
+                case PAINT -> "Paint directly on your character.";
+            }, () -> openTab(next)).active = tab != next;
         }
 
-        int half = panelWidth / 2;
-        boolean paintMode = tool != Tool.ROTATE;
-        button(panel, py, half - 2, "Appearance", "Choose and rotate an outfit.",
-                () -> setTool(Tool.ROTATE)).active = paintMode;
-        button(panel + half, py, panelWidth - half, "Paint", "Edit the outfit’s texture.",
-                () -> setTool(Tool.BRUSH)).active = !paintMode;
-        if (paintMode) paintControls(half);
-        else appearanceControls(half);
+        cards.clear();
+        thumbs.clear();
+        captions.clear();
+        switch (tab) {
+            case CHARACTERS -> characterControls();
+            case SKIN -> skinControls();
+            case PAINT -> paintControls(panelWidth / 2);
+        }
 
-        int camera = footer - 39;
-        button(left, camera, 22, "↶", "Rotate left.", () -> turn(-.45f));
-        button(left + 24, camera, 22, "↷", "Rotate right.", () -> turn(.45f));
-        button(left + 48, camera, 22, "−", "Zoom out.", () -> zoom(-.2f));
-        button(left + 72, camera, 22, "+", "Zoom in.", () -> zoom(.2f));
-        if (pw >= 145) button(left + 98, camera, 44, "Copy", "Copy to the next empty slot.", this::copySlot);
-
-        int quarter = span / 4;
-        button(left, footer, quarter - 2, "Save only", "Keep edits in this slot without changing what you wear.", () -> save(false));
-        button(left + quarter, footer, quarter - 2, "Save & wear", "Save and apply the look to your Bedrock player.",
+        int bottom = height - 22;
+        int quarter = pw / 4;
+        button(px, bottom, quarter - 2, "Save", "Keep your changes without changing what you wear.", () -> save(false));
+        button(px + quarter, bottom, pw - 2 * quarter - 2, "Equip", "Save and wear this character on Bedrock.",
                 () -> save(true)).active = !wearing;
-        button(left + 2 * quarter, footer, quarter - 2, "Use My Java Skin", "Restore your Java profile skin for Bedrock.",
+        button(px + pw - quarter, bottom, quarter, "Java skin", "Take off the Bedrock character and wear your Java skin.",
                 this::useJavaSkin).active = !wearing;
-        button(left + 3 * quarter, footer, span - 3 * quarter, "Done", "Close the Dressing Room.", this::onClose);
     }
 
-    private void appearanceControls(int half) {
-        var titleBox = addRenderableWidget(new EditBox(font, panel + 1, nameY, panelWidth - 2, 16, label("Outfit name")));
+    private void openTab(Tab next) {
+        tab = next;
+        setTool(next == Tab.PAINT ? Tool.BRUSH : Tool.ROTATE);
+    }
+
+    private Preview thumbnail(Look current, int w, int h) {
+        var view = new Preview(current, w, h);
+        view.project(-.35f, -.07f, 1.05f);
+        return view;
+    }
+
+    private void characterControls() {
+        int rows = Wardrobe.SLOTS;
+        int rowHeight = Math.clamp((height - content - 26) / rows, 24, 46);
+        for (int i = 0; i < rows; i++) {
+            var card = new Card(panel, content + i * rowHeight, panelWidth, rowHeight - 2);
+            cards.add(card);
+            Preview thumb = null;
+            String caption = "+ New character";
+            try {
+                var saved = wardrobe.read(i);
+                if (saved != null) {
+                    thumb = thumbnail(saved, rowHeight - 6, rowHeight - 4);
+                    caption = saved.name();
+                }
+            } catch (Exception unreadable) {
+                caption = "Unreadable character";
+            }
+            thumbs.add(thumb);
+            captions.add(caption);
+        }
+        button(panel, height - 22, panelWidth, "Duplicate this character", "Copy it into the next empty slot.",
+                this::copySlot).active = !empty;
+    }
+
+    private void skinControls() {
+        var titleBox = addRenderableWidget(new EditBox(font, panel + 1, content, panelWidth - 2, 16, label("Character name")));
         titleBox.setMaxLength(24);
         titleBox.setValue(name);
-        titleBox.setResponder(text -> { name = text; dirty = true; });
-        int row = nameY + 20;
-        int libraryWidth = panelWidth * 3 / 5;
-        button(panel, row, libraryWidth - 2, "Bedrock Library", "Sync your active outfit and owned Bedrock cosmetics.",
-                () -> minecraft.gui.setScreen(new LibraryScreen(this, account)));
-        button(panel + libraryWidth, row, panelWidth - libraryWidth, "Import file", "Choose a PNG, skin pack or appearance received over LAN.",
-                this::openImport);
-        button(panel, row + 20, half - 2, "Next base skin", "Start from another Minecraft base skin.", () -> leave(() -> {
+        titleBox.setResponder(text -> {
+            if (text.equals(name)) return;
+            name = text;
+            dirty = true;
+            handmade = true;
+        });
+        int columns = 5;
+        int cell = panelWidth / columns;
+        int bottom = height - 64;
+        int cellHeight = Math.clamp((bottom - content - 20) / 2, 34, 64);
+        for (int i = 0; i < CAST.length; i++) {
+            cards.add(new Card(panel + i % columns * cell, content + 20 + i / columns * cellHeight, cell - 2, cellHeight - 2));
+            captions.add(CAST[i]);
             try {
-                cast = (cast + 1) % CAST.length;
+                thumbs.add(thumbnail(starter(i), cell - 4, cellHeight - 4));
+            } catch (Exception missing) {
+                thumbs.add(null);
+            }
+        }
+        int half = panelWidth / 2;
+        button(panel, height - 62, half - 2, preview.classic ? "Arms: " + (look.slim() ? "Slim" : "Wide")
+                        : preview.mesh ? "Model: 4D mesh" : "Model: Creator",
+                preview.classic ? "Switch between slim and wide arms." : "This character brings its own arms.",
+                () -> restyle(new Look(look.name(), look.skin(), !look.slim(), look.cape()))).active = preview.classic;
+        button(panel + half, height - 62, panelWidth - half, look.cape() ? "Cape: On" : "Cape: Off",
+                "Show or hide the cape that came with this character.",
+                () -> restyle(new Look(look.name(), look.skin(), look.slim(), !look.cape())))
+                .active = look.skin().capeData() != null;
+        button(panel, height - 42, panelWidth, "My Bedrock items", "Your active outfit and owned Bedrock cosmetics.",
+                () -> minecraft.gui.setScreen(new LibraryScreen(this, account)));
+        button(panel, height - 22, panelWidth, "Import a skin file…", "A PNG, a skin pack, or a look received over LAN.",
+                this::openImport);
+    }
+
+    private void restyle(Look next) {
+        look = next;
+        dirty = true;
+        refresh();
+    }
+
+    private void chooseBase(int index) {
+        leave(() -> {
+            try {
                 origin = "Minecraft base";
-                setLook(starter(cast), true, "Base skin loaded. Choose Paint to edit it.");
+                var base = starter(index);
+                setLook(new Look(name.isBlank() ? base.name() : name, base.skin(), base.slim(), base.cape()), true,
+                        "Press Equip to wear it.");
             } catch (Exception exception) {
                 status = "Could not load this Minecraft base skin.";
             }
-        }));
-        button(panel + half, row + 20, panelWidth - half, look.cape() ? "Cape: On" : "Cape: Off",
-                "Show or hide the cape supplied with this look.", () -> {
-                    look = new Look(look.name(), look.skin(), look.slim(), !look.cape());
-                    dirty = true;
-                    refresh();
-                }).active = look.skin().capeData() != null;
-        button(panel, row + 40, panelWidth, preview.classic ? "Arms: " + (look.slim() ? "Slim" : "Wide")
-                        : preview.mesh ? "Model: 4D mesh" : "Model: Creator",
-                preview.classic ? "Toggle slim or wide Java-style arms." : "The outfit supplies its own arm geometry.",
-                () -> {
-                    look = new Look(look.name(), look.skin(), !look.slim(), look.cape());
-                    dirty = true;
-                    refresh();
-                }).active = preview.classic;
+        });
     }
 
     private void paintControls(int half) {
-        button(panel, py + 23, half - 2, "Brush", "Paint individual texture pixels.", () -> setTool(Tool.BRUSH))
+        button(panel, content, half - 2, "Brush", "Paint single pixels.", () -> setTool(Tool.BRUSH))
                 .active = tool != Tool.BRUSH;
-        button(panel + half, py + 23, panelWidth - half, "Replace color",
-                "Replace every matching color in the selected texture.", () -> setTool(Tool.REPLACE))
+        button(panel + half, content, panelWidth - half, "Fill colour",
+                "Change every pixel of the colour you click.", () -> setTool(Tool.REPLACE))
                 .active = tool != Tool.REPLACE;
-        colorField = addRenderableWidget(new EditBox(font, panel + 23, paletteY + 30, 65, 16, label("Hex brush color")));
+        int below = paletteY + 2 * (panelWidth / 8) + 4;
+        colorField = addRenderableWidget(new EditBox(font, panel + 23, below + 1, 60, 16, label("Hex brush colour")));
         colorField.setMaxLength(6);
         colorField.setValue(hex);
         colorField.setResponder(text -> {
             hex = text;
             if (text.matches("[0-9A-Fa-f]{6}")) ink = 0xff000000 | Integer.parseInt(text, 16);
         });
-        button(panel + 94, paletteY + 29, panelWidth - 94, "Undo paint", "Undo the last brush stroke or colour replacement.",
-                () -> { paint.undo(); dirty = true; });
+        button(panel + 88, below, panelWidth - 88, "Undo", "Undo the last stroke or fill.",
+                () -> { paint.undo(); dirty = true; preview.project(yaw, pitch, zoom); });
     }
 
     private void setTool(Tool next) {
@@ -315,7 +383,8 @@ final class DressingScreen extends Screen {
         leave(() -> {
             try {
                 origin = source;
-                setLook(next, true, "Outfit loaded into slot " + (slot + 1) + ". Choose Save & wear to apply it.");
+                setLook(next, true, "Outfit loaded. Press Equip to wear it.");
+                handmade = true;
             } catch (RuntimeException exception) {
                 status = "This character could not be displayed.";
             }
@@ -348,6 +417,7 @@ final class DressingScreen extends Screen {
                     active = slot;
                 }
                 dirty = false;
+                handmade = false;
                 replacement = false;
                 broken = false;
                 empty = false;
@@ -355,7 +425,7 @@ final class DressingScreen extends Screen {
                     // The editor remains mutable while a packet is queued.
                     applySkin(updated.copy());
                 } else {
-                    status = "Saved in slot " + (slot + 1) + ". Choose Save & wear to apply it.";
+                    status = "Saved. Press Equip to wear it.";
                     rebuildWidgets();
                 }
             } catch (Exception e) {
@@ -392,60 +462,66 @@ final class DressingScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor g) {
-        super.extractRenderState(g);
-        g.centeredText(font, "Dressing Room", width / 2, top + 1, 0xffffffff);
-        var summary = "Editing Slot " + (slot + 1) + "  ·  " + (dirty ? "Unsaved edits" : empty ? "Empty" : "Saved")
-                + "  ·  Selected to wear: " + (active < 0 ? "Java skin" : "Slot " + (active + 1));
-        g.centeredText(font, fit(summary, span), width / 2, top + 13, 0xffa6c3d7);
-        if (!accountCurrent() || preview == null) return;
-
-        int selectedSlot = Math.min(58, (span - 8) / Wardrobe.SLOTS);
-        underline(g, left + slot * selectedSlot, top + 44, selectedSlot - 3);
-        int half = panelWidth / 2;
-        underline(g, tool == Tool.ROTATE ? panel : panel + half, py + 18,
-                tool == Tool.ROTATE ? half - 2 : panelWidth - half);
-        if (tool != Tool.ROTATE) {
-            underline(g, tool == Tool.BRUSH ? panel : panel + half, py + 41,
-                    tool == Tool.BRUSH ? half - 2 : panelWidth - half);
+        if (!accountCurrent() || preview == null) {
+            super.extractRenderState(g);
+            return;
         }
+        g.fill(panel - 4, 22, panel + panelWidth + 3, height, 0xb0101b26);
+        g.fill(px, py, px + pw, py + ph, 0x90132331);
+        super.extractRenderState(g);
+        g.text(font, "Dressing Room", panel + 50, 7, 0xffffffff);
+        var worn = active < 0 ? "Wearing: Java skin" : "Wearing: character " + (active + 1);
+        g.text(font, worn, width - 6 - font.width(worn), 7, 0xffa6c3d7);
 
-        g.fill(px, py, px + pw, py + ph, 0xff132331);
-        preview.draw(g, px, py);
-        g.fill(px, py, px + pw, py + 13, 0xd9152636);
-        g.text(font, fit(name + "  ·  " + origin, pw - 10), px + 5, py + 3, 0xffe4eef6, false);
-        g.fill(px, py + ph - 13, px + pw, py + ph, 0xd9152636);
-        var surface = preview.surfaceAt(hoverX - px, hoverY - py);
-        var pixel = preview.at(hoverX - px, hoverY - py);
-        String hint;
-        if (tool == Tool.ROTATE) {
-            hint = "Drag to rotate the outfit";
-            g.text(font, "Outfit name", panel + 1, nameY - 10, 0xffa6c3d7, false);
-        } else {
-            hint = surface == null ? "Point at the model to pick a part"
+        preview.draw(g, px, modelY);
+        var title = name + (dirty ? "  *" : "");
+        g.centeredText(font, fit(title, pw - 10), px + pw / 2, py + 4, 0xffffffff);
+        for (int i = 0; i < cards.size(); i++) drawCard(g, i);
+
+        var surface = preview.surfaceAt(hoverX - px, hoverY - modelY);
+        var pixel = preview.at(hoverX - px, hoverY - modelY);
+        String hint = "Drag to turn  ·  Scroll to zoom";
+        if (tool != Tool.ROTATE) {
+            hint = surface == null ? "Click to paint  ·  Drag beside to turn"
                     : surface.region() + "  ·  " + surface.source() + "  (" + pixel.x() + ", " + pixel.y() + ")";
             drawPalette(g);
-            if (surface != null && hoverY >= py + 13 && hoverY < py + ph - 13) {
+            if (surface != null) {
                 g.outline(hoverX - 3, hoverY - 3, 7, 7, 0xfff0ef9c);
-                String edit = tool == Tool.BRUSH ? "Paint this pixel" : "Replace its color in this texture";
-                g.setTooltipForNextFrame(label(surface.region() + " · " + edit + " · Right-click to pick color"), hoverX, hoverY);
+                g.setTooltipForNextFrame(label(surface.region() + " · Right-click to pick this colour"), hoverX, hoverY);
             }
         }
-        g.text(font, fit(hint, pw - 10), px + 5, py + ph - 10, 0xffaee2e1, false);
-        g.centeredText(font, fit(status, span), width / 2, footer - 14, 0xffc2e8c3);
+        g.centeredText(font, fit(hint, pw - 10), px + pw / 2, py + ph - 11, 0xffaee2e1);
+        g.centeredText(font, fit(status, pw), px + pw / 2, height - 34, 0xffc2e8c3);
     }
 
-    private void underline(GuiGraphicsExtractor graphics, int x, int y, int width) {
-        graphics.fill(x + 2, y - 2, x + width - 2, y, 0xff78e1d2);
+    private void drawCard(GuiGraphicsExtractor g, int i) {
+        var card = cards.get(i);
+        boolean characters = tab == Tab.CHARACTERS;
+        boolean selected = characters && i == slot;
+        boolean hover = card.has(hoverX, hoverY);
+        g.fill(card.x(), card.y(), card.x() + card.w(), card.y() + card.h(), hover ? 0xff2b4256 : 0xff1b2c3b);
+        if (selected) g.outline(card.x(), card.y(), card.w(), card.h(), 0xff78e1d2);
+        var thumb = thumbs.get(i);
+        if (thumb != null) thumb.draw(g, card.x() + 2, card.y() + 1);
+        if (characters) {
+            int x = card.x() + card.h() + 4;
+            int y = card.y() + (card.h() - 8) / 2;
+            var caption = (i == active ? "★ " : "") + captions.get(i);
+            g.text(font, fit(caption, card.x() + card.w() - x - 3), x, y, thumb == null ? 0xff8ba3b5 : 0xffffffff);
+        } else if (hover) {
+            g.setTooltipForNextFrame(label(captions.get(i)), hoverX, hoverY);
+        }
     }
 
     private void drawPalette(GuiGraphicsExtractor g) {
         int cell = panelWidth / 8;
         for (int i = 0; i < PALETTE.length; ++i) {
-            int x = panel + i % 8 * cell, y = paletteY + i / 8 * 13;
-            if (ink == PALETTE[i]) g.outline(x - 1, y - 1, cell, 13, 0xffffffff);
-            g.fill(x, y, x + cell - 2, y + 11, PALETTE[i]);
+            int x = panel + i % 8 * cell, y = paletteY + i / 8 * cell;
+            if (ink == PALETTE[i]) g.outline(x - 1, y - 1, cell, cell, 0xffffffff);
+            g.fill(x, y, x + cell - 2, y + cell - 2, PALETTE[i]);
         }
-        g.fill(panel, paletteY + 30, panel + 18, paletteY + 46, ink);
+        int below = paletteY + 2 * cell + 4;
+        g.fill(panel, below, panel + 18, below + 18, ink);
     }
 
     private int hoverX, hoverY;
@@ -457,38 +533,60 @@ final class DressingScreen extends Screen {
         super.mouseMoved(x, y);
     }
 
+    private boolean overModel(double x, double y) {
+        return x >= px && x < px + pw && y >= py && y < py + ph;
+    }
+
     @Override
     public boolean mouseClicked(MouseButtonEvent e, boolean twice) {
-        if (!accountCurrent()) return false;
+        if (!accountCurrent() || preview == null) return false;
         int x = (int) e.x(), y = (int) e.y();
+        turning = false;
+        stroke = false;
+        if (e.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            for (int i = 0; i < cards.size(); i++) {
+                if (!cards.get(i).has(x, y)) continue;
+                if (tab == Tab.SKIN) {
+                    chooseBase(i);
+                } else if (i != slot) {
+                    int target = i;
+                    leave(() -> {
+                        slot = target;
+                        load();
+                    });
+                }
+                return true;
+            }
+        }
         int cell = panelWidth / 8;
-        if (tool != Tool.ROTATE && x >= panel && x < panel + 8 * cell && y >= paletteY && y < paletteY + 26) {
-            pick(PALETTE[(x - panel) / cell + 8 * ((y - paletteY) / 13)]);
+        if (tab == Tab.PAINT && x >= panel && x < panel + 8 * cell && y >= paletteY && y < paletteY + 2 * cell) {
+            pick(PALETTE[(x - panel) / cell + 8 * ((y - paletteY) / cell)]);
             return true;
         }
-        stroke = preview != null && x >= px && x < px + pw && y >= py + 13 && y < py + ph - 13;
-        if (!stroke)
-            return super.mouseClicked(e, twice);
-        var p = preview.at(x - px, y - py);
-        if (e.button() == 1) {
-            if (tool != Tool.ROTATE && p != null) pick(p.color());
-            stroke = false;
-            return true;
-        }
-        if (e.button() != 0) {
-            stroke = false;
-            return false;
-        }
-        if (tool == Tool.BRUSH || tool == Tool.REPLACE) paint.begin();
-        if (tool != Tool.ROTATE && p != null) {
+        if (!overModel(x, y)) return super.mouseClicked(e, twice);
+        var p = preview.at(x - px, y - modelY);
+        if (tool == Tool.ROTATE || p == null) {
+            turning = true;
+        } else if (e.button() == InputConstants.MOUSE_BUTTON_RIGHT) {
+            pick(p.color());
+        } else if (e.button() == InputConstants.MOUSE_BUTTON_LEFT) {
+            stroke = true;
+            paint.begin();
             if (tool == Tool.BRUSH)
                 paint.mark(p, ink);
             else
                 paint.swap(p, ink);
-            dirty = true;
+            edited();
         }
         return true;
     }
+
+    private void edited() {
+        dirty = true;
+        handmade = true;
+        preview.project(yaw, pitch, zoom);
+    }
+
     private void pick(int c) {
         ink = c;
         hex = String.format("%06X", c & 0xffffff);
@@ -496,18 +594,17 @@ final class DressingScreen extends Screen {
     }
     @Override
     public boolean mouseDragged(MouseButtonEvent e, double dx, double dy) {
-        if (!accountCurrent() || !stroke || e.button() != 0)
+        if (!accountCurrent() || !(turning || stroke))
             return super.mouseDragged(e, dx, dy);
-        if (tool == Tool.ROTATE) {
+        if (turning) {
             pitch = Math.clamp(pitch + (float) dy * .025f, -1.55f, 1.55f);
             turn((float) dx * .025f);
         }
-        if (tool == Tool.BRUSH) {
-            int row = (int) e.y() - py;
-            var p = row >= 13 && row < ph - 13 ? preview.at((int) e.x() - px, row) : null;
+        if (stroke && tool == Tool.BRUSH) {
+            var p = preview.at((int) e.x() - px, (int) e.y() - modelY);
             if (p != null) {
                 paint.mark(p, ink);
-                dirty = true;
+                edited();
             }
         }
         return true;
@@ -515,6 +612,14 @@ final class DressingScreen extends Screen {
     @Override
     public boolean mouseReleased(MouseButtonEvent e) {
         stroke = false;
+        turning = false;
         return super.mouseReleased(e);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (preview == null || !overModel(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY);
+        zoom((float) scrollY * .15f);
+        return true;
     }
 }
