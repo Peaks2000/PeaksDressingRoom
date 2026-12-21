@@ -30,7 +30,8 @@ public final class Room implements ClientModInitializer {
     }
 
     public static void open(Screen parent) {
-        Minecraft.getInstance().gui.setScreen(new DressingScreen(parent));
+        var account = Account.linked();
+        Minecraft.getInstance().gui.setScreen(account == null ? new SignInScreen(parent) : new DressingScreen(parent, account));
     }
 
     public static boolean isPlayingBedrock() {
@@ -38,6 +39,11 @@ public final class Room implements ClientModInitializer {
     }
 
     static void wear(Look look, Consumer<String> status) {
+        var account = Account.linked();
+        if (account == null) {
+            status.accept("Link your Bedrock account before applying a skin.");
+            return;
+        }
         long request = ++wearRequest;
         var connection = ProtocolTranslator.getPlayNetworkUserConnection();
         var route = LiveSkin.route(connection);
@@ -52,14 +58,14 @@ public final class Room implements ClientModInitializer {
         CompletableFuture.supplyAsync(() -> useJava ? LiveSkin.javaSkin(connection) : look)
                 .whenComplete((selection, error) -> client.execute(() -> {
                     if (wearRequest != request) return;
-                    if (error != null || selection == null || active != connection
+                    if (error != null || selection == null || !account.current() || active != connection
                             || ProtocolTranslator.getPlayNetworkUserConnection() != connection) {
                         status.accept("Saved. Reconnect to Bedrock to wear it.");
                         return;
                     }
                     connection.getChannel().eventLoop().execute(() -> {
                         if (wearRequest != request) return;
-                        if (active != connection || !connection.getChannel().isActive()) {
+                        if (!account.current() || active != connection || !connection.getChannel().isActive()) {
                             client.execute(() -> {
                                 if (wearRequest == request) status.accept("Saved for your next direct Bedrock join.");
                             });
@@ -105,13 +111,14 @@ public final class Room implements ClientModInitializer {
         if (c == null || c != active || LiveSkin.READING_JAVA_SKIN.isBound())
             return false;
         try {
-            var account = Account.current();
-            var wardrobe = Account.wardrobe(Account.owner(account));
+            var account = Account.linked();
+            if (account == null) return false;
+            var wardrobe = Account.wardrobe(account.owner());
             int slot = wardrobe.active();
             if (slot < 0)
                 return false;
             var look = wardrobe.read(slot);
-            if (look == null || c != active || Account.current() != account)
+            if (look == null || c != active || !account.current())
                 return false;
             var uuid = c.getProtocolInfo().getUuid();
             if (uuid == null)

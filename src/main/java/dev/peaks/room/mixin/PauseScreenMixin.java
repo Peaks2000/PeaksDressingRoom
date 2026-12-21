@@ -19,8 +19,8 @@ abstract class PauseScreenMixin extends Screen {
         super(title);
     }
 
-    @Inject(method = "createPauseMenu", at = @At(value = "INVOKE",
-            target = "Lnet/minecraft/client/gui/layouts/GridLayout;arrangeElements()V"))
+    @Inject(method = "createPauseMenu", at = @At(value = "NEW",
+            target = "net/minecraft/client/gui/screens/reporting/DraftIconButton"))
     private void room$addDressingRoom(CallbackInfo ci, @Local GridLayout.RowHelper menu) {
         if (Room.isPlayingBedrock()) {
             menu.addChild(Button.builder(Room.TITLE, button -> Room.open(this)).width(204).build(), 2);

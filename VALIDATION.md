@@ -1,3 +1,20 @@
+# Local verification of 0.2.4
+
+Tested addon SHA-256 is `715aa886b1f15dcb2654ec9dba56bbafc27d43c00d0af762cf48a9681ce29677`.
+
+* All 19 tests passed against both editions of ViaFabricPlusPeaks 6.10.4, 6.11.3 and 6.12.1. Each build produced the same addon JAR.
+* Fabric pre-launch loaded the Bedrock sign-in hooks with the delivered JAR on all six builds. The check exited before opening a game window or signing in.
+* Live sign-in, inventory sync and the revised editor controls still need in-game verification.
+
+# Local verification of 0.2.3
+
+Tested addon SHA-256 is `4c62962093350364193357e4dc9a86eaa0a9bbebe7d2b064c3e9bf65cf90d275`.
+
+* All 19 tests passed in clean builds against regular and Modrinth editions of ViaFabricPlusPeaks 6.10.4, 6.11.3 and 6.12.1. The six builds produced identical addon JARs.
+* Muted Minecraft Java 26.4.1 clients verified the signed-out title entry, separate Appearance and Paint controls, and a sample owned cosmetic in Bedrock Library. An item with only catalog metadata could be selected in the list. The outfit action stayed disabled for that item.
+* On a private Bedrock Dedicated Server 1.26.70.3, a client confirmed Dressing Room was above Disconnect. The other client received a custom 4D skin from Save & wear and the restored Java skin from Use My Java Skin in the same session.
+* The account and ownership responses were fixtures. Live Microsoft sign-in and a real account’s inventory still need verification.
+
 # Local verification of 0.2.2
 
 Tested addon SHA-256 is `ac5e58fc671bb6b04b1d77c8a77d39750d50fa0bece5d9fbb39cece90a5ee786`.

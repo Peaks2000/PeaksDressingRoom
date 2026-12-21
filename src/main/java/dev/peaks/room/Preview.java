@@ -27,47 +27,52 @@ final class Preview {
         final BufferedImage texture;
         final DressingRoomModel.Strip strip;
         final int height;
+        final String source;
         int frame;
 
-        Layer(ModelPart model, BufferedImage texture, DressingRoomModel.Strip strip) {
+        Layer(ModelPart model, BufferedImage texture, DressingRoomModel.Strip strip, String source) {
             this.model = model;
             this.texture = texture;
             this.strip = strip;
+            this.source = source;
             this.height = texture.getHeight() / (strip == null ? 1 : strip.frames());
         }
     }
     final boolean classic;
     final boolean mesh;
     record Point(float x, float y, float z, float u, float v) {}
+    record Surface(String region, String source) {}
     private final List<Layer> layers = new ArrayList<>();
     private final int w, h;
     private final Pixel[] hits;
+    private final Surface[] surfaces;
     private final float[] depth;
 
     Preview(Look look, int w, int h) {
         this.w = w;
         this.h = h;
         hits = new Pixel[w * h];
+        surfaces = new Surface[w * h];
         depth = new float[w * h];
         var skin = look.skin();
         var selected = look.model();
         classic = selected.classic();
         mesh = selected.mesh();
         if (selected.base() != null) {
-            layers.add(new Layer(selected.base().bake(look.slim()).root(), skin.skinData(), null));
+            layers.add(new Layer(selected.base().bake(look.slim()).root(), skin.skinData(), null, "Skin texture"));
         } else if (classic) {
             var model = PlayerModel.createMesh(CubeDeformation.NONE, look.slim()).getRoot().bake(64, 64);
-            layers.add(new Layer(model, skin.skinData(), null));
+            layers.add(new Layer(model, skin.skinData(), null, "Skin texture"));
         }
         for (var strip : selected.strips()) {
-            layers.add(new Layer(strip.geometry().bake(look.slim()).root(), strip.image(), strip));
+            layers.add(new Layer(strip.geometry().bake(look.slim()).root(), strip.image(), strip, strip.body() ? "Animated body" : "Animated face"));
         }
         if (look.cape() && skin.capeData() != null) {
             var panel = new ModelPart.Cube(0, 0, -5, 0, 2.5f, 10, 16, 1, 0, 0, 0, false, 64, 32,
                     EnumSet.allOf(net.minecraft.core.Direction.class));
             var cape = new ModelPart(List.of(panel), Map.of());
             cape.xRot = 0.18f;
-            layers.add(new Layer(cape, skin.capeData(), null));
+            layers.add(new Layer(cape, skin.capeData(), null, "Cape texture"));
         }
     }
 
@@ -96,13 +101,14 @@ final class Preview {
         for (var layer : layers) {
             layer.model.visit(new PoseStack(), (pose, path, index, cube) -> {
                 var m = new Matrix4f(camera).mul(pose.pose());
+                var surface = new Surface(region(path, layer.source), layer.source);
                 for (var face : cube.polygons) {
                     var v = face.vertices();
                     var a = point(m, v[0]);
                     var b = point(m, v[1]);
                     for (int i = 2; i < v.length; i++) {
                         var c = point(m, v[i]);
-                        triangle(a, b, c, layer);
+                        triangle(a, b, c, layer, surface);
                         b = c;
                     }
                 }
@@ -114,7 +120,7 @@ final class Preview {
         var position = m.transformPosition(v.worldX(), v.worldY(), v.worldZ(), new Vector3f());
         return new Point(position.x, position.y, position.z, v.u(), v.v());
     }
-    void triangle(Point a, Point b, Point c, Layer layer) {
+    void triangle(Point a, Point b, Point c, Layer layer, Surface surface) {
         float bx = b.x - a.x, by = b.y - a.y, cx = c.x - a.x, cy = c.y - a.y;
         float det = bx * cy - cx * by;
         if (Math.abs(det) < 0.0001f)
@@ -142,8 +148,28 @@ final class Preview {
                     continue;
                 depth[off] = z;
                 hits[off] = new Pixel(tex, u, v);
+                surfaces[off] = surface;
             }
     }
+    static String region(String path, String source) {
+        if (source.equals("Cape texture")) return "Cape";
+        String[] parts = path.toLowerCase(Locale.ROOT).replace("_", "").split("/");
+        for (int i = parts.length - 1; i >= 0; i--) {
+            String part = parts[i];
+            if (part.startsWith("rightarm") || part.startsWith("rightsleeve") || part.startsWith("righthand")) return "Right arm";
+            if (part.startsWith("leftarm") || part.startsWith("leftsleeve") || part.startsWith("lefthand")) return "Left arm";
+            if (part.startsWith("rightleg") || part.startsWith("rightpants")) return "Right leg";
+            if (part.startsWith("leftleg") || part.startsWith("leftpants")) return "Left leg";
+            if (part.equals("head") || part.equals("hat")) return "Head";
+            if (part.equals("body") || part.equals("torso") || part.equals("jacket")) return "Body";
+        }
+        return "Custom geometry";
+    }
+
+    Surface surfaceAt(int x, int y) {
+        return at(x, y) == null ? null : surfaces[x + y * w];
+    }
+
     Pixel at(int x, int y) {
         return x < 0 || x >= w || y < 0 || y >= h ? null : hits[x + y * w];
     }

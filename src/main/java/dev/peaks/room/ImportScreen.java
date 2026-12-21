@@ -43,13 +43,14 @@ final class ImportScreen extends Screen {
         left = (width - span) / 2;
         perPage = Math.clamp((height - 113) / 20, 1, 12);
         top = Math.max(3, (height - 104 - perPage * 20) / 2);
+        if (!editor.accountCurrent()) return;
         if (view == View.FILES && caption.isEmpty()) listFiles();
         int quarter = span / 4;
         button(left, top + 16, quarter - 2, "Downloads", () -> browse(downloads)).active = Files.isDirectory(downloads);
         button(left + quarter, top + 16, quarter - 2, "Home", () -> browse(home));
         button(left + quarter * 2, top + 16, quarter - 2, "Game folder",
                 () -> browse(FabricLoader.getInstance().getGameDir()));
-        button(left + quarter * 3, top + 16, span - quarter * 3, "Bedrock (" + Room.imports(owner).size() + ")",
+        button(left + quarter * 3, top + 16, span - quarter * 3, "LAN looks (" + Room.imports(owner).size() + ")",
                 this::recent);
         if (view == View.FILES)
             button(left, top + 37, 38, "Up", () -> browse(directory.getParent())).active = directory.getParent() != null;
@@ -149,6 +150,10 @@ final class ImportScreen extends Screen {
     }
 
     private void load(SkinFiles.Load selection) {
+        if (!editor.accountCurrent()) {
+            Room.open(editor.parentScreen());
+            return;
+        }
         Look look;
         try {
             look = selection.read();
@@ -164,6 +169,11 @@ final class ImportScreen extends Screen {
     public void onFilesDrop(List<Path> files) {
         if (files.size() == 1) openFile(files.getFirst());
         else error = "Drop one file at a time.";
+    }
+
+    @Override
+    public void tick() {
+        if (!editor.accountCurrent()) Room.open(editor.parentScreen());
     }
 
     @Override
@@ -188,12 +198,9 @@ final class ImportScreen extends Screen {
         g.centeredText(font, title, center + offset / 2, top + 42, 0xffa6e8e3);
         if (rows.isEmpty()) {
             if (view == View.RECENT) {
-                String[] help = Account.current() == null
-                        ? new String[]{"Sign in through Peaks’ Bedrock settings", "to receive your own Bedrock characters.",
-                                "Local skin packs work while signed out."}
-                        : new String[]{"No matching Bedrock character received.",
-                                "Equip a look and host a LAN world in Bedrock.",
-                                "Join it from Peaks, then return here."};
+                String[] help = {"No matching Bedrock character received.",
+                        "Equip a look and host a LAN world in Bedrock.",
+                        "Join it from Peaks, then return here."};
                 for (int i = 0; i < help.length; ++i)
                     g.centeredText(font, help[i], center, top + 68 + i * 14, 0xffffffff);
             } else g.centeredText(font, "No skin files here.", center, top + 68, 0xffffffff);

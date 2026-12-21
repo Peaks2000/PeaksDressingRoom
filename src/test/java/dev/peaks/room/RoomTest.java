@@ -124,6 +124,10 @@ public class RoomTest {
           """;
         var pieces = Account.parse(profile, "TESTING");
         assertTrue(Account.matches(pieces, creator()));
+        var mixed = Account.parse("""
+                {"result":{"testing":{"personaCollection":{"universalApp":[{"id":"abc/base"},{"id":"dance/e"}]}}}}
+                """, "testing");
+        assertTrue(Account.matches(mixed, creator()));
         assertFalse(Account.matches(pieces, base()));
         assertThrows(Account.Missing.class, () -> Account.parse(profile, "else"));
         assertThrows(Account.Missing.class,
