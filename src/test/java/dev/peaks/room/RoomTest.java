@@ -41,11 +41,11 @@ public class RoomTest {
     }
 
     @Test
-    public void fiveSlotsPersistAndRestoreJava() throws Exception {
+    public void everySlotPersistsAndRestoresJava() throws Exception {
         var dir = tmp.newFolder().toPath();
         var wardrobe = new Wardrobe(dir);
         assertEquals(-1, wardrobe.active());
-        for (int i = 0; i < 5; i++) {
+        for (int i = 0; i < Wardrobe.SLOTS; i++) {
             wardrobe.store(i, base());
             wardrobe.select(i);
             var reopened = new Wardrobe(dir);
@@ -54,7 +54,7 @@ public class RoomTest {
         }
         wardrobe.select(-1);
         assertEquals(-1, new Wardrobe(dir).active());
-        assertThrows(IllegalArgumentException.class, () -> wardrobe.store(5, base()));
+        assertThrows(IllegalArgumentException.class, () -> wardrobe.store(Wardrobe.SLOTS, base()));
     }
     @Test
     public void importCreatorPreservesGeometryAnimationsCapeAndTint() throws Exception {

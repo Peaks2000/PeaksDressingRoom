@@ -42,6 +42,7 @@ final class DressingScreen extends Screen {
     private boolean dirty, replacement, wearing, stroke, broken, empty;
     // Only painting, renaming and imports are worth a warning. Browsing base skins is not.
     private boolean handmade;
+    private int page, rowsShown = 1, pageLabelY;
     private boolean turning;
     private Tab tab = Tab.CHARACTERS;
     private final List<Card> cards = new ArrayList<>();
@@ -162,6 +163,7 @@ final class DressingScreen extends Screen {
         modelY = py + 14;
         modelHeight = ph - 28;
         if (look == null) {
+            page = slot / Math.max(1, (height - content - 46) / 28);
             load();
             return;
         }
@@ -209,10 +211,12 @@ final class DressingScreen extends Screen {
     }
 
     private void characterControls() {
-        int rows = Wardrobe.SLOTS;
-        int rowHeight = Math.clamp((height - content - 26) / rows, 24, 46);
-        for (int i = 0; i < rows; i++) {
-            var card = new Card(panel, content + i * rowHeight, panelWidth, rowHeight - 2);
+        rowsShown = Math.max(1, (height - content - 46) / 28);
+        int rowHeight = Math.clamp((height - content - 46) / rowsShown, 24, 40);
+        int pages = Math.ceilDiv(Wardrobe.SLOTS, rowsShown);
+        page = Math.clamp(page, 0, pages - 1);
+        for (int i = page * rowsShown; i < Math.min(Wardrobe.SLOTS, (page + 1) * rowsShown); i++) {
+            var card = new Card(panel, content + (i - page * rowsShown) * rowHeight, panelWidth, rowHeight - 2);
             cards.add(card);
             Preview thumb = null;
             String caption = "+ New character";
@@ -228,8 +232,44 @@ final class DressingScreen extends Screen {
             thumbs.add(thumb);
             captions.add(caption);
         }
-        button(panel, height - 22, panelWidth, "Duplicate this character", "Copy it into the next empty slot.",
+        int arrows = height - 42;
+        button(panel, arrows, 20, "‹", "Previous page", () -> turnPage(-1)).active = page > 0;
+        button(panel + panelWidth - 20, arrows, 20, "›", "Next page", () -> turnPage(1)).active = page + 1 < pages;
+        pageLabelY = arrows + 5;
+        int half = panelWidth / 2;
+        button(panel, height - 22, half - 2, "Duplicate", "Copy this character into the next empty slot.",
                 this::copySlot).active = !empty;
+        button(panel + half, height - 22, panelWidth - half, "Delete", "Remove this character from your wardrobe.",
+                this::deleteSlot).active = wardrobe.exists(slot);
+    }
+
+    private void turnPage(int by) {
+        int next = Math.clamp(page + by, 0, Math.ceilDiv(Wardrobe.SLOTS, Math.max(1, rowsShown)) - 1);
+        if (next == page) return;
+        page = next;
+        rebuildWidgets();
+    }
+
+    private void deleteSlot() {
+        confirm("Delete character " + (slot + 1) + "?", "This removes it from your Peaks wardrobe.", () -> {
+            try {
+                wardrobe.delete(slot);
+                active = wardrobe.active();
+                dirty = false;
+                handmade = false;
+                load();
+                status = "Character deleted.";
+            } catch (IOException e) {
+                status = "Could not delete this character.";
+            }
+            rebuildWidgets();
+        });
+    }
+
+    /** A look arrived from Bedrock and was saved while this screen is open. */
+    void captured(int saved) {
+        if (saved == slot && !dirty) load();
+        rebuildWidgets();
     }
 
     private void skinControls() {
@@ -321,12 +361,13 @@ final class DressingScreen extends Screen {
                 if (!Files.exists(wardrobe.folder().resolve("look-" + (target + 1) + ".json"))) {
                     wardrobe.store(target, new Look(name.strip(), look.skin(), look.slim(), look.cape()));
                     slot = target;
+                    page = slot / Math.max(1, rowsShown);
                     load();
                     status = "Copy saved in slot " + (target + 1) + ".";
                     return;
                 }
             }
-            status = "All five slots are in use.";
+            status = "All " + Wardrobe.SLOTS + " slots are in use.";
         } catch (Exception exception) {
             status = "Could not save a copy.";
         }
@@ -432,7 +473,7 @@ final class DressingScreen extends Screen {
                 status = "Save failed. Check disk space or skin size.";
             }
         };
-        if ((replacement || broken) && Files.exists(wardrobe.folder().resolve("look-" + (slot + 1) + ".json")))
+        if ((replacement || broken || empty) && Files.exists(wardrobe.folder().resolve("look-" + (slot + 1) + ".json")))
             confirm("Replace local slot " + (slot + 1) + "?", "This only changes your Peaks wardrobe.", write);
         else
             write.run();
@@ -477,6 +518,9 @@ final class DressingScreen extends Screen {
         var title = name + (dirty ? "  *" : "");
         g.centeredText(font, fit(title, pw - 10), px + pw / 2, py + 4, 0xffffffff);
         for (int i = 0; i < cards.size(); i++) drawCard(g, i);
+        if (tab == Tab.CHARACTERS)
+            g.centeredText(font, "Page " + (page + 1) + " of " + Math.ceilDiv(Wardrobe.SLOTS, rowsShown),
+                    panel + panelWidth / 2, pageLabelY, 0xffa6c3d7);
 
         var surface = preview.surfaceAt(hoverX - px, hoverY - modelY);
         var pixel = preview.at(hoverX - px, hoverY - modelY);
@@ -497,7 +541,7 @@ final class DressingScreen extends Screen {
     private void drawCard(GuiGraphicsExtractor g, int i) {
         var card = cards.get(i);
         boolean characters = tab == Tab.CHARACTERS;
-        boolean selected = characters && i == slot;
+        boolean selected = characters && page * rowsShown + i == slot;
         boolean hover = card.has(hoverX, hoverY);
         g.fill(card.x(), card.y(), card.x() + card.w(), card.y() + card.h(), hover ? 0xff2b4256 : 0xff1b2c3b);
         if (selected) g.outline(card.x(), card.y(), card.w(), card.h(), 0xff78e1d2);
@@ -506,7 +550,7 @@ final class DressingScreen extends Screen {
         if (characters) {
             int x = card.x() + card.h() + 4;
             int y = card.y() + (card.h() - 8) / 2;
-            var caption = (i == active ? "★ " : "") + captions.get(i);
+            var caption = (page * rowsShown + i == active ? "★ " : "") + captions.get(i);
             g.text(font, fit(caption, card.x() + card.w() - x - 3), x, y, thumb == null ? 0xff8ba3b5 : 0xffffffff);
         } else if (hover) {
             g.setTooltipForNextFrame(label(captions.get(i)), hoverX, hoverY);
@@ -548,8 +592,8 @@ final class DressingScreen extends Screen {
                 if (!cards.get(i).has(x, y)) continue;
                 if (tab == Tab.SKIN) {
                     chooseBase(i);
-                } else if (i != slot) {
-                    int target = i;
+                } else if (page * rowsShown + i != slot) {
+                    int target = page * rowsShown + i;
                     leave(() -> {
                         slot = target;
                         load();
@@ -618,6 +662,10 @@ final class DressingScreen extends Screen {
 
     @Override
     public boolean mouseScrolled(double x, double y, double scrollX, double scrollY) {
+        if (tab == Tab.CHARACTERS && x < px && scrollY != 0) {
+            turnPage(scrollY > 0 ? -1 : 1);
+            return true;
+        }
         if (preview == null || !overModel(x, y)) return super.mouseScrolled(x, y, scrollX, scrollY);
         zoom((float) scrollY * .15f);
         return true;

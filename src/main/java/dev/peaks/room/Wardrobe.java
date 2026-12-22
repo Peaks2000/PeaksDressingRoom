@@ -6,7 +6,7 @@ import java.nio.file.*;
 import java.util.*;
 
 record Wardrobe(Path folder) {
-    static final int SLOTS = 5;
+    static final int SLOTS = 30;
     private Path file(int slot) {
         if (slot < 0 || slot >= SLOTS)
             throw new IllegalArgumentException();
@@ -27,6 +27,14 @@ record Wardrobe(Path folder) {
         } finally {
             Files.deleteIfExists(tmp);
         }
+    }
+    boolean exists(int slot) {
+        return Files.exists(file(slot));
+    }
+    void delete(int slot) throws IOException {
+        if (active() == slot)
+            select(-1);
+        Files.deleteIfExists(file(slot));
     }
     void store(int slot, Look look) throws IOException {
         look.checked().claims();

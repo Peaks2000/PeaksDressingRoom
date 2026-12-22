@@ -100,7 +100,7 @@ final class LibraryScreen extends Screen {
                 match != null ? "Wear " + (selected == null ? "current look" : selected.title())
                         : starter ? "Use " + synced.starter() : "Import from Bedrock…",
                 match != null ? "Opens it in the editor. Press Equip there."
-                        : "Equip it in Bedrock, host a LAN world, join it, then import the look here.",
+                        : "Store items must be worn in real Bedrock first. Host a LAN world there and join it, and your look is saved.",
                 () -> {
                     if (match != null) edit(match, "Bedrock cosmetic");
                     else if (starter) {
@@ -280,7 +280,7 @@ final class LibraryScreen extends Screen {
         String message = loading ? "Reading your Bedrock account…" : !failure.isEmpty() ? failure
                 : synced != null && !synced.snapshot().inventoryStatus().isEmpty() ? synced.snapshot().inventoryStatus()
                 : selected != null && matchedItem() == null
-                        ? "Locked art: wear it in Bedrock, then import."
+                        ? "Wear it in Bedrock first, then join its LAN world."
                 : results.isEmpty() ? "Nothing in this group."
                 : "Page " + (page + 1) + " of " + pages();
         g.centeredText(font, fit(message, width - gridX - 8), gridX + (width - gridX) / 2, height - 34, 0xffc2e8c3);

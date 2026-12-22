@@ -11,6 +11,7 @@ import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 import net.fabricmc.api.ClientModInitializer;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.components.toasts.SystemToast;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
@@ -29,12 +30,50 @@ public final class Room implements ClientModInitializer {
     public void onInitializeClient() {
         new ButtonSetting(BedrockSettings.INSTANCE, TITLE.copy(), () -> open(Minecraft.getInstance().gui.screen()));
         new ButtonSetting(BedrockSettings.INSTANCE, Component.translatableWithFallback(
+                "bedrock_settings.viafabricplus.peaks_auto_capture", "Save Bedrock looks automatically"), Room::toggleAutoCapture) {
+            @Override
+            public MutableComponent displayValue() {
+                return Component.literal("Save Bedrock looks automatically: " + (CAPTURE.enabled() ? "On" : "Off"));
+            }
+        };
+        new ButtonSetting(BedrockSettings.INSTANCE, Component.translatableWithFallback(
                 "bedrock_settings.viafabricplus.peaks_preview_cache", "Cache cosmetic previews"), Room::togglePreviewCache) {
             @Override
             public MutableComponent displayValue() {
                 return Component.literal("Cache cosmetic previews: " + (Thumbnails.CACHE.enabled() ? "On" : "Off"));
             }
         };
+    }
+
+    static final AutoCapture CAPTURE = new AutoCapture(
+            net.fabricmc.loader.api.FabricLoader.getInstance().getConfigDir().resolve("peaks-dressing-room"));
+    private static final SystemToast.SystemToastId CAPTURE_TOAST = new SystemToast.SystemToastId();
+
+    static void toggleAutoCapture() {
+        try {
+            CAPTURE.enabled(!CAPTURE.enabled());
+        } catch (java.io.IOException e) {
+            System.getLogger("PeaksRoom").log(System.Logger.Level.WARNING, "Could not change automatic saving", e);
+        }
+    }
+
+    // Render thread.
+    private static void capture(String owner, Look look) {
+        if (!CAPTURE.enabled()) return;
+        var client = Minecraft.getInstance();
+        String message;
+        try {
+            int slot = AutoCapture.store(Account.wardrobe(owner), look);
+            if (slot == AutoCapture.ALREADY_SAVED) return;
+            message = slot == AutoCapture.FULL ? "All " + Wardrobe.SLOTS + " slots are full. Delete one, then rejoin."
+                    : "Saved to slot " + (slot + 1) + ".";
+            if (slot >= 0 && client.gui.screen() instanceof DressingScreen screen) screen.captured(slot);
+        } catch (java.io.IOException | RuntimeException e) {
+            System.getLogger("PeaksRoom").log(System.Logger.Level.WARNING, "Could not save the Bedrock look", e);
+            return;
+        }
+        SystemToast.addOrUpdate(client.gui.toastManager(), CAPTURE_TOAST,
+                Component.literal("Your Bedrock look"), Component.literal(message));
     }
 
     static void togglePreviewCache() {
@@ -191,6 +230,7 @@ public final class Room implements ClientModInitializer {
                     recentOwner = key;
                 }
                 recent.putFirst(fingerprint, look);
+                capture(key, look);
                 while (recent.size() > Wardrobe.SLOTS) recent.pollLastEntry();
             });
         } catch (RuntimeException ignored) {

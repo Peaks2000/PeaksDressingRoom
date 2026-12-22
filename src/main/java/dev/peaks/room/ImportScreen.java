@@ -199,7 +199,7 @@ final class ImportScreen extends Screen {
         if (rows.isEmpty()) {
             if (view == View.RECENT) {
                 String[] help = {"No matching Bedrock character received.",
-                        "Equip a look and host a LAN world in Bedrock.",
+                        "Wear it in real Bedrock, host a LAN world and join.",
                         "Join it from Peaks, then return here."};
                 for (int i = 0; i < help.length; ++i)
                     g.centeredText(font, help[i], center, top + 68 + i * 14, 0xffffffff);
