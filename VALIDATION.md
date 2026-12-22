@@ -1,3 +1,11 @@
+# Local verification of 0.5.0
+
+Tested addon SHA-256 is `f097aba0821299852a0fa6c1a862d0354e4429d6cd3ad77caa23b16110b855cb`.
+
+* All 25 tests passed against the regular and Modrinth editions of ViaFabricPlusPeaks 6.11.3, 6.12.1 and 6.12.4.
+* A signed-out 26.4.1 test client checked paging through 30 slots at two window sizes, editing, duplicating, deleting, the saved and full-wardrobe messages, the off switch and keeping unsaved edits when a look arrived.
+* Saving a look from a real Bedrock LAN world with a linked account was confirmed by hand.
+
 # Local verification of 0.4.0
 
 Tested addon SHA-256 is `92dfda4aa5c556b56248d2bb33498b8b8cc04cbc0947d8bf1398ca2059ab99f6`.
