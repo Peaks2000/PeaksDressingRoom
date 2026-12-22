@@ -1,7 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package dev.peaks.room;
 
+import java.awt.image.BufferedImage;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.*;
 import java.util.UUID;
 
@@ -50,8 +52,20 @@ final class AutoCapture {
         return empty;
     }
 
-    // The same outfit under another name is still the same outfit.
+    // Only what you can see counts. Bedrock can resend one outfit under a new skin ID or other metadata.
     private static UUID identity(Look look) {
-        return new Look("look", look.skin(), look.slim(), look.cape()).fingerprint();
+        var skin = look.skin();
+        var visible = new StringBuilder().append(look.slim()).append('|').append(skin.geometryData())
+                .append('|').append(skin.skinResourcePatch()).append('|');
+        add(visible, skin.skinData());
+        if (look.cape()) add(visible, skin.capeData());
+        skin.animations().forEach(animation -> add(visible, animation.image()));
+        return UUID.nameUUIDFromBytes(visible.toString().getBytes(StandardCharsets.UTF_8));
+    }
+
+    private static void add(StringBuilder visible, BufferedImage image) {
+        if (image != null)
+            visible.append(image.getWidth()).append('x').append(image.getHeight()).append(':').append(Look.pixels(image));
+        visible.append('|');
     }
 }

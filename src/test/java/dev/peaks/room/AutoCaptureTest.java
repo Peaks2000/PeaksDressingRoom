@@ -26,6 +26,9 @@ public class AutoCaptureTest {
         wardrobe.store(0, look("Mine", 0xff000001));
         assertEquals(1, AutoCapture.store(wardrobe, look("Host", 0xff000002)));
         assertEquals(AutoCapture.ALREADY_SAVED, AutoCapture.store(wardrobe, look("Renamed", 0xff000002)));
+        var renumbered = Look.JSON.toJsonTree(look("Host", 0xff000002)).getAsJsonObject();
+        renumbered.getAsJsonObject("skin").addProperty("skinId", "sent-again");
+        assertEquals(AutoCapture.ALREADY_SAVED, AutoCapture.store(wardrobe, Look.JSON.fromJson(renumbered, Look.class)));
         assertEquals("Mine", wardrobe.read(0).name());
         for (int slot = 2; slot < Wardrobe.SLOTS; slot++) wardrobe.store(slot, look("Full", 0xff000001));
         assertEquals(AutoCapture.FULL, AutoCapture.store(wardrobe, look("Extra", 0xff000003)));

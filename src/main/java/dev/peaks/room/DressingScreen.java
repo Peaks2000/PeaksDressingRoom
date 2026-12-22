@@ -175,7 +175,7 @@ final class DressingScreen extends Screen {
         for (int i = 0; i < tabs.length; i++) {
             Tab next = Tab.values()[i];
             button(panel + i * third, 24, third - 2, tabs[i], switch (next) {
-                case CHARACTERS -> "Pick which of your five characters to edit.";
+                case CHARACTERS -> "Pick which of your characters to edit.";
                 case SKIN -> "Choose what your character looks like.";
                 case PAINT -> "Paint directly on your character.";
             }, () -> openTab(next)).active = tab != next;
